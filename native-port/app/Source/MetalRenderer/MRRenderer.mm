@@ -274,9 +274,23 @@ static id<MTLBlitCommandEncoder> blitEncoder() {
 	return R->blit;
 }
 static void storeResult(uint64_t addr, uint64_t value, uint32_t seq);
-// Frame pacing: with a 30/60 FPS cap below the screen's refresh rate, each frame is held for the same
-// number of refreshes instead of alternating 1-2-3 (the visible judder of an uneven frame rate).
+// Frame pacing: with a 30/60 FPS cap or ProMotion Adaptive Sync (VRR), smooth minimum display
+// duration snaps cleanly to ProMotion refresh quanta instead of alternating 1-2-3 refresh judder.
 static std::atomic<double> presentInterval{0};
+static std::atomic<bool> adaptiveSyncEnabled{false};
+static std::atomic<int> displayMaxHz{60};
+static double adaptiveEmaSec = 0;
+static double adaptiveTargetDuration(double baseCapSec, double frameEmaSec) {
+	if (!adaptiveSyncEnabled.load(std::memory_order_relaxed)) return 0.0;
+	double maxHz = (double)std::max(60, displayMaxHz.load(std::memory_order_relaxed));
+	double tick = 1.0 / maxHz;
+	double raw = frameEmaSec > 0 ? frameEmaSec : baseCapSec;
+	double effective = std::max(baseCapSec, raw);
+	if (effective <= tick * 1.15) return 0.0;
+	// Quantize down slightly (+0.35 tick) so adaptive sync locks cadence without capping peak FPS.
+	double quantized = std::floor(effective / tick + 0.35) * tick;
+	return std::min(0.045, std::max(0.0, quantized));
+}
 enum CommitReason { CPresent, CFence, CReadback, CIdle, CReasons };
 static const char *kCommitNames[CReasons] = {"present", "fence", "readback", "idle queries"};
 static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
@@ -298,8 +312,11 @@ static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
 		if (R->visNext > OCCLUSION_SLOTS - 1024 && !R->activeOcclusion) R->visNext = 0;
 	}
 	id<MTLCommandBuffer> cb = commandBuffer();
-	// Plain present avoids ProMotion vsync miss stutter (from 40 -> 20 FPS).
-	if (drawable) [cb presentDrawable:drawable];
+	if (drawable) {
+		double minDur = adaptiveTargetDuration(presentInterval.load(std::memory_order_relaxed), adaptiveEmaSec);
+		if (minDur > 0.0) [cb presentDrawable:drawable afterMinimumDuration:minDur];
+		else [cb presentDrawable:drawable];
+	}
 	uint64_t serial = R->serial++;
 	auto *callbacks = new std::vector<std::function<void()>>();
 	callbacks->swap(R->onComplete);
@@ -1938,7 +1955,13 @@ static void present(uint32_t texId) {
 	f.lastSerial = R->serial - 1;
 	R->presents++;
 	double now = CACurrentMediaTime();
-	if (R->statPresentAt) { double gap = (now - R->statPresentAt) * 1000; if (gap > 50) R->longFrames++; if (gap > R->worstFrameMs) R->worstFrameMs = gap; }
+	if (R->statPresentAt) {
+		double dt = now - R->statPresentAt;
+		if (dt > 0.002 && dt < 0.1) adaptiveEmaSec = adaptiveEmaSec > 0 ? (adaptiveEmaSec * 0.8 + dt * 0.2) : dt;
+		double gap = dt * 1000;
+		if (gap > 50) R->longFrames++;
+		if (gap > R->worstFrameMs) R->worstFrameMs = gap;
+	}
 	R->statPresentAt = now;
 	R->lastPresent.store(now);
 	if (R->fpsWindow.record(now)) R->fps.store(R->fpsWindow.rate);
@@ -2402,6 +2425,10 @@ extern "C" void PGStartMetalRenderer(void *memory, uint64_t memorySize, uint64_t
 
 extern "C" void PGMetalRendererSetPresentInterval(double seconds) {
 	mr::presentInterval.store(std::isfinite(seconds) && seconds > 0 && seconds <= 0.1 ? seconds : 0);
+}
+extern "C" void PGMetalRendererSetAdaptiveSync(bool enabled, int maxRefreshHz) {
+	mr::displayMaxHz.store(maxRefreshHz >= 60 && maxRefreshHz <= 240 ? maxRefreshHz : 60, std::memory_order_relaxed);
+	mr::adaptiveSyncEnabled.store(enabled, std::memory_order_relaxed);
 }
 
 extern "C" double PGMetalRendererFPS(void) {

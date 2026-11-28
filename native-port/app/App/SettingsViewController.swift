@@ -90,7 +90,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return isOnline ? 1 : 2
         case .mode: return GameMode.allCases.count
-        case .graphics: return settings.tier.allowed.count + 4
+        case .graphics: return settings.tier.allowed.count + 5
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
@@ -199,7 +199,7 @@ final class SettingsViewController: UITableViewController {
                     }
                 } else if row == 2 {
                     ramCell(cell, &content)
-                } else {
+                } else if row == 3 {
                     content.text = L10n.text("Frame rate")
                     content.secondaryText = L10n.text("Higher uses more power and heat; 30 FPS is steadiest. Unlocked goes up to 120 on ProMotion iPhones.")
                     let button = UIButton(type: .system)
@@ -217,6 +217,18 @@ final class SettingsViewController: UITableViewController {
                     })
                     button.sizeToFit()
                     cell.accessoryView = button
+                } else {
+                    let isProMotion = (view.window?.windowScene?.screen.maximumFramesPerSecond ?? UIScreen.main.maximumFramesPerSecond) >= 120
+                    content.text = L10n.text("Adaptive Sync (VRR)")
+                    content.secondaryText = isProMotion
+                        ? L10n.text("Đồng bộ tần số quét ProMotion 120 Hz theo FPS thực tế, giảm khựng khung hình (tương đương G-Sync trên iOS)")
+                        : L10n.text("Ổn định nhịp khung hình theo tần số quét 60 Hz của máy, giảm giật nhịp (micro-stutter)")
+                    cell.accessoryView = toggle(settings.adaptiveSync, label: L10n.text("Adaptive Sync (VRR)")) { [weak self] in
+                        guard let self else { return }
+                        self.settings.adaptiveSync = $0
+                        self.frameRateChanged?()
+                        self.reloadFooters()
+                    }
                 }
             }
         case .controls:

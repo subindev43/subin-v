@@ -152,6 +152,11 @@ final class GameSettings {
         set { defaults.set(newValue <= 0 ? 0 : min(max(newValue, 3072), 16384), forKey: "engineMemoryMB") }
     }
     var sixtyFPS: Bool { frameRateCap != 30 }
+    /// Adaptive Sync (ProMotion VRR): dynamically snaps presentation cadence to LTPO refresh quanta.
+    var adaptiveSync: Bool {
+        get { defaults.bool(forKey: "adaptiveSync") }
+        set { defaults.set(newValue, forKey: "adaptiveSync") }
+    }
     /// Frame rate cap: 30, 60, or 0 for unlocked (up to the screen's refresh rate, 120 on ProMotion).
     var frameRateCap: Int {
         get {
