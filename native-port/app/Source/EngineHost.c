@@ -2050,9 +2050,8 @@ static void *boot(void *ignored) {
   } else {
     int cpuCount = 0; size_t cpuSize = sizeof cpuCount;
     sysctlbyname("hw.ncpu", &cpuCount, &cpuSize, NULL, 0);
-    // 6-core Apple Silicon (A15/A16/A17/A18 on iPhone 13 and newer) benefits from 4 engine
-    // workers while leaving 2 cores free for UIKit, Metal command submission, and audio.
-    nativeEngineCores = cpuCount >= 6 ? 4 : pg_engine_core_configuration(NULL);
+    // Keep worker count slightly below 6-core count so asset streaming, Metal, and audio retain dedicated CPU headroom at 60 FPS.
+    nativeEngineCores = cpuCount >= 8 ? 4 : cpuCount >= 6 ? 3 : pg_engine_core_configuration(NULL);
   }
   char coresOption[32];snprintf(coresOption,sizeof coresOption,"-numCores=%u",nativeEngineCores);
   char coresLog[96];snprintf(coresLog,sizeof coresLog,"Native engine worker configuration: %u logical cores.",nativeEngineCores);pg_log(coresLog);
@@ -2175,7 +2174,7 @@ void PGStartEngine(const char *path, const char *filesRoot, PGLogCallback callba
   pthread_attr_t attributes;
   pthread_attr_init(&attributes);
   pthread_attr_setstacksize(&attributes, 16 * 1024 * 1024);
-  pthread_attr_set_qos_class_np(&attributes, QOS_CLASS_USER_INTERACTIVE, 0);
+  pthread_attr_set_qos_class_np(&attributes, QOS_CLASS_USER_INITIATED, 0);
   pthread_t thread;
   int result = pthread_create(&thread, &attributes, boot, NULL);
   pthread_attr_destroy(&attributes);

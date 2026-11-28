@@ -12,6 +12,7 @@ final class SettingsViewController: UITableViewController {
     var controlsChanged: (() -> Void)?
     var editLayout: (() -> Void)?
     var targetingChanged: (() -> Void)?
+    var frameRateChanged: (() -> Void)?
     var gameModeChanged: (() -> Void)?
     var openCheat: (() -> Void)?
     var openMods: (() -> Void)?
@@ -209,6 +210,7 @@ final class SettingsViewController: UITableViewController {
                         UIAction(title: GameSettings.frameRateTitle(cap), state: cap == settings.frameRateCap ? .on : .off) { [weak self] _ in
                             guard let self else { return }
                             self.settings.frameRateCap = cap
+                            self.frameRateChanged?()
                             self.reloadFooters()
                             self.tableView.reloadData()
                         }

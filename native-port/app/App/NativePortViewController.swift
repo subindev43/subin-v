@@ -1154,6 +1154,17 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         controller.controlsChanged = { [weak self] in self?.touchControls.updateVisibility() }
         controller.editLayout = { [weak self] in self?.showLayoutEditor() }
         controller.targetingChanged = { PGSetTargetingMode(Int32(GameSettings.shared.targetingMode)) }
+        controller.frameRateChanged = { [weak self] in
+            guard let self, self.engineStarted else { return }
+            let cap = GameSettings.shared.frameRateCap
+            PGSetFrameLimit(cap == 0 ? 0 : cap == 60 ? 1 : 2)
+            let top = Float(UIScreen.main.maximumFramesPerSecond)
+            if cap == 0 {
+                self.displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
+            } else {
+                self.displayLink?.preferredFrameRateRange = .default
+            }
+        }
         controller.openCheat = { [weak self] in self?.showCheatMenu() }
         controller.openMods = { [weak controller, weak self] in
             guard let self, let controller else { return }

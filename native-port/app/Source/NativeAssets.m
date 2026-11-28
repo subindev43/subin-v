@@ -169,8 +169,8 @@ static void pg_assets_configure_internal(const char *manifest,const char *root,b
     config.HTTPMaximumConnectionsPerHost=assetQueuedHints?16:8;config.timeoutIntervalForRequest=25;config.timeoutIntervalForResource=60;
     assetSession=[NSURLSession sessionWithConfiguration:config];
     atomic_store(&nextReport,25*1024*1024);
-    prefetchQueue=dispatch_queue_create("playgta5.assets.prefetch",assetBalancedQOS?dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT,QOS_CLASS_UTILITY,0):DISPATCH_QUEUE_CONCURRENT);
-    speculativeQueue=assetBalancedQOS?dispatch_queue_create("playgta5.assets.speculation",dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT,QOS_CLASS_BACKGROUND,0)):prefetchQueue;
+    prefetchQueue=dispatch_queue_create("playgta5.assets.prefetch",assetBalancedQOS?dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT,QOS_CLASS_USER_INITIATED,0):DISPATCH_QUEUE_CONCURRENT);
+    speculativeQueue=assetBalancedQOS?dispatch_queue_create("playgta5.assets.speculation",dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT,QOS_CLASS_UTILITY,0)):prefetchQueue;
     pg_log(assetBalancedQOS?"Native background asset priorities: utility hints, background speculation (opt-in).":"Native background asset priorities: original.");
 #if TARGET_OS_SIMULATOR
     // Simulator profiling: PG_LOCAL_MIRROR (folder with data/) reads the Mac's copy directly.
@@ -482,10 +482,9 @@ void pg_assets_prewarm(void){
   }
 }
 static void pumpAssetHints(void){
-  // Demand reads still run; defer background hints while streaming needs its
-  // 384 MiB reserve for eviction and transient Metal uploads.
+  // Demand reads still run; defer background hints only if memory drops below 192 MiB.
 #if !TARGET_OS_SIMULATOR
-  if(os_proc_available_memory()<384ull*1024*1024)return;
+  if(os_proc_available_memory()<192ull*1024*1024)return;
 #endif
   PGAssetHint hint;
   while(pg_asset_hint_next(&normalHints,&lowHints,(unsigned)atomic_load(&activePrefetch),(unsigned)atomic_load(&activeSpeculative),16,4,&hint)){
@@ -501,7 +500,7 @@ static void pumpAssetHints(void){
       @try {if(bytes){uint64_t end=job.offset+job.length;for(uint64_t at=job.offset;at<end;){uint32_t length=(uint32_t)MIN((uint64_t)1024*1024,end-at);if(readAsset(job.id,at,bytes,length)!=length)break;at+=length;}}}
       @finally {free(bytes);assetPrefetchRead=assetSpeculativeRead=false;if(job.speculative)atomic_fetch_sub(&activeSpeculative,1);atomic_fetch_sub(&activePrefetch,1);}
     }};
-    if(assetBalancedQOS)work=dispatch_block_create_with_qos_class(DISPATCH_BLOCK_ENFORCE_QOS_CLASS,job.speculative?QOS_CLASS_BACKGROUND:QOS_CLASS_UTILITY,0,work);
+    if(assetBalancedQOS)work=dispatch_block_create_with_qos_class(DISPATCH_BLOCK_ENFORCE_QOS_CLASS,job.speculative?QOS_CLASS_UTILITY:QOS_CLASS_USER_INITIATED,0,work);
     dispatch_async(assetBalancedQOS&&job.speculative?speculativeQueue:prefetchQueue,work);
   }
 }
@@ -509,7 +508,7 @@ static void pumpAssetHints(void){
 // threads are waiting for a large region file. It follows the mirror protocol:
 // bit 30 selects speculation, and only the lower 30 bits are a byte count.
 static void *assetHintLoop(void *unused){
-  pthread_setname_np("gta.asset.hints");if(assetBalancedQOS)pthread_set_qos_class_self_np(QOS_CLASS_UTILITY,0);
+  pthread_setname_np("gta.asset.hints");if(assetBalancedQOS)pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED,0);
   wasm_rt_trap_t trap=wasm_rt_impl_try();if(trap){pg_log("Native asset hint worker encountered invalid engine memory.");return NULL;}
   _Atomic int32_t *table=pg_pointer(assetHost,assetTable,64);double report=assetNowMS();
   for(;;){int32_t bell=atomic_load(table);@autoreleasepool {
@@ -527,6 +526,7 @@ static void *assetHintLoop(void *unused){
 }
 static void *assetLoop(void *unused) {
   char workerName[32];snprintf(workerName,sizeof workerName,"gta.asset.read.%ld",(long)(intptr_t)unused);pthread_setname_np(workerName);
+  pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED,0);
   wasm_rt_trap_t trap=wasm_rt_impl_try();if(trap){pg_log("Native asset worker encountered invalid engine memory.");return NULL;}
   _Atomic int32_t *table=pg_pointer(assetHost,assetTable,64);
   for(;;) {
