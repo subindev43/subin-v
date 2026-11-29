@@ -504,12 +504,20 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         let afVal = presetLevel >= GraphicsPreset.quality.rawValue ? 4 : 0
         let lodVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.400000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
         let densityVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.300000" : "0.100000"
-        let shadowVal = presetLevel >= GraphicsPreset.ultra.rawValue ? 1 : presetLevel >= GraphicsPreset.quality.rawValue ? 0 : -1
+        let shadowVal = presetLevel >= GraphicsPreset.max.rawValue ? 1 : presetLevel >= GraphicsPreset.balanced.rawValue ? 0 : -1
         let reflVal = presetLevel >= GraphicsPreset.quality.rawValue ? 1 : 0
         let reflMipBlur = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let fxaaVal = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let vsyncVal = 0
-        let launcherSig = "v3-\(presetLevel)-\(GameSettings.shared.frameRateCap)"
+        let reqHeight = GameSettings.shared.renderHeight > 0 ? GameSettings.shared.renderHeight : bootedPreset.height
+        let safeHeight = min(reqHeight, GameSettings.shared.tier.maximumRenderHeight)
+        let (cfgWidth, cfgHeight) = GraphicsConfiguration.size(for: bootedPreset, renderHeight: safeHeight, screen: view.bounds.size, matchScreenShape: GameSettings.shared.matchScreenShape)
+        let rawGpuName = (metalView.device?.name ?? MTLCreateSystemDefaultDevice()?.name ?? "Apple GPU")
+        let gpuName = rawGpuName
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+        let launcherSig = "v4-\(presetLevel)-\(GameSettings.shared.frameRateCap)-\(cfgWidth)x\(cfgHeight)"
         let lastLauncherSig = UserDefaults.standard.string(forKey: "lastLauncherSettingsSig")
         let launcherPresetChanged = lastLauncherSig != launcherSig
         let safeSettingsXml = """
@@ -529,13 +537,13 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             <AnisotropicFiltering value="\(afVal)" />
             <MSAA value="0" />
             <MSAAFragments value="0" />
-            <MSAAPostProcess value="0" />
+            <MSAAQuality value="0" />
+            <SamplingMode value="0" />
             <TextureQuality value="\(texVal)" />
             <ParticleQuality value="0" />
             <WaterQuality value="0" />
             <GrassQuality value="0" />
             <ShaderQuality value="1" />
-            <DeepSurfaceQuality value="0" />
             <Shadow_SoftShadows value="0" />
             <UltraShadows_Enabled value="false" />
             <Shadow_ParticleShadows value="false" />
@@ -543,11 +551,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             <Shadow_LongShadows value="false" />
             <Shadow_SplitZStart value="0.930000" />
             <Shadow_SplitZEnd value="0.890000" />
-            <Shadow_aircraftExpBloom value="0.300000" />
+            <Shadow_aircraftExpWeight value="0.990000" />
             <Shadow_DisableScreenSizeCheck value="false" />
             <Reflection_MipBlur value="\(reflMipBlur)" />
-            <FXAA value="\(fxaaVal)" />
-            <TXAA value="false" />
+            <FXAA_Enabled value="\(fxaaVal)" />
+            <TXAA_Enabled value="false" />
             <Lighting_FogVolumes value="false" />
             <Shader_SSA value="false" />
             <DX_Version value="2" />
@@ -563,11 +571,18 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
           <video>
             <AdapterIndex value="0" />
             <OutputIndex value="0" />
+            <ScreenWidth value="\(cfgWidth)" />
+            <ScreenHeight value="\(cfgHeight)" />
             <RefreshRate value="60" />
             <Windowed value="2" />
             <VSync value="\(vsyncVal)" />
+            <Stereo value="0" />
+            <Convergence value="0.100000" />
+            <Separation value="1.000000" />
             <PauseOnFocusLoss value="0" />
+            <AspectRatio value="0" />
           </video>
+          <VideoCardDescription>\(gpuName)</VideoCardDescription>
         </Settings>
         """
         for mode in ["userdata", "sandbox"] {
@@ -577,7 +592,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if !launcherPresetChanged,
                let existing = try? String(contentsOf: settingsURL, encoding: .utf8),
-               existing.contains("<Settings>") {
+               existing.contains("<Settings>"),
+               !existing.contains("<DeepSurfaceQuality"),
+               !existing.contains("<Shadow_aircraftExpBloom"),
+               !existing.contains("<FXAA "),
+               !existing.contains("<TXAA ") {
                 var sanitized = existing
                 let replacements: [(String, String)] = [
                     (#"<configSource>[^<]*</configSource>"#, "<configSource>SMC_FIXED</configSource>"),
@@ -586,7 +605,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     (#"<MSAAFragments\s+value="[^"]*"\s*/>"#, "<MSAAFragments value=\"0\" />"),
                     (#"<MSAAPostProcess\s+value="[^"]*"\s*/>"#, "<MSAAPostProcess value=\"0\" />"),
                     (#"<ReflectionMSAA\s+value="[^"]*"\s*/>"#, "<ReflectionMSAA value=\"0\" />"),
-                    (#"<TXAA\s+value="[^"]*"\s*/>"#, "<TXAA value=\"false\" />"),
+                    (#"<TXAA_Enabled\s+value="[^"]*"\s*/>"#, "<TXAA_Enabled value=\"false\" />"),
                     (#"<DoF\s+value="[^"]*"\s*/>"#, "<DoF value=\"false\" />"),
                     (#"<DX_Version\s+value="[^"]*"\s*/>"#, "<DX_Version value=\"2\" />"),
                     (#"<Tessellation\s+value="[^"]*"\s*/>"#, "<Tessellation value=\"0\" />"),
