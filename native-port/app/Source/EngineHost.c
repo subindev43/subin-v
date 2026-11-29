@@ -228,8 +228,16 @@ u64 pg_video_memory(u64 reported){
    // Decoded BC textures hold ~4x game-counted size on iPhone GPUs; keep engine budget tight on 4 GB Jetsam devices.
    mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures/2));
    if(!PGGPUReadsBC()&&!PGGPUCompressedTextures()&&effectiveLimit<=4600){
-    if(mb<768)mb=768;
-    if(mb>832)mb=832;
+    if(effectiveLimit<=2600){
+     if(mb<512)mb=512;
+     if(mb>640)mb=640;
+    }else if(effectiveLimit<=3400){
+     if(mb<640)mb=640;
+     if(mb>704)mb=704;
+    }else{
+     if(mb<768)mb=768;
+     if(mb>832)mb=832;
+    }
    } else {
     if(mb<1024)mb=1024;
    }

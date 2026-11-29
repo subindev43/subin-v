@@ -28,11 +28,41 @@ enum GraphicsPreset: Int, CaseIterable {
          L10n.text("2160p (4K) · chi tiết đồ họa tối đa (Native 4K)")][rawValue]
     }
 
-    /// Engine command-line options. Only shaderQuality is pinned on the CLI (the
-    /// low shader set is mostly missing, and Quality 2 shaders are not compiled for Metal).
-    /// All other graphics values come from settings.xml so Pause Menu > Graphics > Apply Changes works.
+    /// Engine command-line options. Always override GPU Level-0 auto-detection
+    /// (`Default Selected Level 0 for GPU` forces TextureQuality=2 / GrassQuality=1 / ShadowQuality=1)
+    /// while keeping shaderQuality pinned to 1 for Metal.
+    func engineOptions(for tier: DeviceTier) -> [String] {
+        let canHighTex = tier.supportsBCTextures || tier.processAllowanceMB >= 4800
+        let tex = (canHighTex && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
+        let shadow = (tier.processAllowanceMB > 3400 && self == .max) ? 1 : (rawValue >= GraphicsPreset.balanced.rawValue ? 0 : -1)
+        let refl = rawValue >= GraphicsPreset.quality.rawValue ? 1 : 0
+        let particle = (self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
+        let grass = (self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
+        let (density, lod): (String, String)
+        switch self {
+        case .battery, .performance: (density, lod) = ("0", "0")
+        case .balanced: (density, lod) = ("0.1", "0.1")
+        case .quality, .ultra: (density, lod) = ("0.25", "0.35")
+        case .max: (density, lod) = ("0.5", "0.6")
+        }
+        return [
+            "-shaderQuality=1",
+            "-textureQuality=\(tex)",
+            "-shadowQuality=\(shadow)",
+            "-reflectionQuality=\(refl)",
+            "-particleQuality=\(particle)",
+            "-grassQuality=\(grass)",
+            "-cityDensity=\(density)",
+            "-lodScale=\(lod)",
+            "-pedLodBias=0",
+            "-vehicleLodBias=0",
+            "-pedVariety=\(density)",
+            "-vehicleVariety=\(density)"
+        ]
+    }
+
     var engineOptions: [String] {
-        return ["-shaderQuality=1"]
+        engineOptions(for: DeviceTier.probe())
     }
 }
 
@@ -54,12 +84,19 @@ struct DeviceTier {
     }
 
     var maximumRenderHeight: Int {
+        var cap: Int
         switch performanceClass {
-        case .legacy: return 540
-        case .low: return 720
-        case .mid: return 1080
-        case .high: return 1440
+        case .legacy: cap = 540
+        case .low: cap = 720
+        case .mid: cap = 1080
+        case .high: cap = 1440
         }
+        // OS Jetsam limit matters on Free Apple ID / low-entitlement installs (e.g. ~2.3 GB on 4 GB, ~3.0 GB on 6 GB).
+        if processAllowanceMB > 0 {
+            if processAllowanceMB <= 2800 { cap = min(cap, 540) }
+            else if processAllowanceMB <= 3400 { cap = min(cap, 720) }
+        }
+        return cap
     }
 
     var allowedFrameRates: [Int] {
@@ -142,7 +179,7 @@ enum GraphicsConfiguration {
         let requestedHeight = settings.renderHeight > 0 ? settings.renderHeight : preset.height
         let safeHeight = min(requestedHeight, settings.tier.maximumRenderHeight)
         let (width, height) = size(for: preset, renderHeight: safeHeight, screen: screen, matchScreenShape: settings.matchScreenShape)
-        let options = preset.engineOptions
+        let options = preset.engineOptions(for: settings.tier)
         var pointers = options.map { strdup($0) }
         defer { pointers.forEach { free($0) } }
         pointers.withUnsafeMutableBufferPointer { buffer in

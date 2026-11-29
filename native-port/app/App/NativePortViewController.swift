@@ -500,24 +500,26 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         // on first launch or when the user changes Mugoat's Graphics preset/FPS; otherwise keep user changes
         // applied in GTA V's Pause Menu while sanitizing options that crash Metal (ShaderQuality != 1, MSAA, TXAA, DoF).
         let presetLevel = bootedPreset.rawValue
-        let texVal = presetLevel >= GraphicsPreset.quality.rawValue ? 1 : 0
+        let tier = GameSettings.shared.tier
+        let canUseHighTex = tier.supportsBCTextures || tier.processAllowanceMB >= 4800
+        let texVal = (canUseHighTex && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
         let afVal = presetLevel >= GraphicsPreset.quality.rawValue ? 4 : 0
         let lodVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.400000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
-        let densityVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.300000" : "0.100000"
-        let shadowVal = presetLevel >= GraphicsPreset.max.rawValue ? 1 : presetLevel >= GraphicsPreset.balanced.rawValue ? 0 : -1
+        let densityVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.250000" : "0.100000"
+        let shadowVal = (tier.processAllowanceMB > 3400 && presetLevel >= GraphicsPreset.max.rawValue) ? 1 : presetLevel >= GraphicsPreset.balanced.rawValue ? 0 : -1
         let reflVal = presetLevel >= GraphicsPreset.quality.rawValue ? 1 : 0
         let reflMipBlur = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let fxaaVal = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let vsyncVal = 0
         let reqHeight = GameSettings.shared.renderHeight > 0 ? GameSettings.shared.renderHeight : bootedPreset.height
-        let safeHeight = min(reqHeight, GameSettings.shared.tier.maximumRenderHeight)
+        let safeHeight = min(reqHeight, tier.maximumRenderHeight)
         let (cfgWidth, cfgHeight) = GraphicsConfiguration.size(for: bootedPreset, renderHeight: safeHeight, screen: view.bounds.size, matchScreenShape: GameSettings.shared.matchScreenShape)
         let rawGpuName = (metalView.device?.name ?? MTLCreateSystemDefaultDevice()?.name ?? "Apple GPU")
         let gpuName = rawGpuName
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
-        let launcherSig = "v4-\(presetLevel)-\(GameSettings.shared.frameRateCap)-\(cfgWidth)x\(cfgHeight)"
+        let launcherSig = "v5-\(presetLevel)-\(GameSettings.shared.frameRateCap)-\(cfgWidth)x\(cfgHeight)-\(texVal)-\(shadowVal)"
         let lastLauncherSig = UserDefaults.standard.string(forKey: "lastLauncherSettingsSig")
         let launcherPresetChanged = lastLauncherSig != launcherSig
         let safeSettingsXml = """
