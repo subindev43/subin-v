@@ -278,7 +278,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(lookForGameFiles), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(installChanged), name: .gameInstallChanged, object: nil)
         displayLink = CADisplayLink(target: self, selector: #selector(pollController))
-        applyDisplayLinkRefresh()
+        // ProMotion screens only run above 60 Hz when the app asks: L10n.text("Unlocked") asks for up to 120.
+        if GameSettings.shared.frameRateCap == 0 {
+            let top = Float(UIScreen.main.maximumFramesPerSecond)
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
+        }
         displayLink?.add(to: .main, forMode: .common)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioEngineConfigurationChange), name: .AVAudioEngineConfigurationChange, object: audioEngine)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioRouteChange), name: AVAudioSession.routeChangeNotification, object: nil)
@@ -1151,15 +1155,15 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         controller.editLayout = { [weak self] in self?.showLayoutEditor() }
         controller.targetingChanged = { PGSetTargetingMode(Int32(GameSettings.shared.targetingMode)) }
         controller.frameRateChanged = { [weak self] in
-            guard let self else { return }
-            self.applyDisplayLinkRefresh()
-            let settings = GameSettings.shared
-            let maxHz = UIScreen.main.maximumFramesPerSecond
-            let cap = settings.frameRateCap
-            PGSetPresentPacing(cap > 0 && cap < maxHz ? 1.0 / Double(cap) : 0)
-            PGSetAdaptiveSync(settings.adaptiveSync, Int32(maxHz))
-            guard self.engineStarted else { return }
+            guard let self, self.engineStarted else { return }
+            let cap = GameSettings.shared.frameRateCap
             PGSetFrameLimit(cap == 0 ? 0 : cap == 60 ? 1 : 2)
+            let top = Float(UIScreen.main.maximumFramesPerSecond)
+            if cap == 0 {
+                self.displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
+            } else {
+                self.displayLink?.preferredFrameRateRange = .default
+            }
         }
         controller.openCheat = { [weak self] in self?.showCheatMenu() }
         controller.openMods = { [weak controller, weak self] in
@@ -1348,18 +1352,6 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             // The next launch uses the safe preset. Keep the event diagnostic-only
             // until resize is explicitly serialized with the render thread.
             self.appendLog("Thermal state \(state.rawValue): automatic resolution downscale deferred until restart")
-        }
-    }
-    private func applyDisplayLinkRefresh() {
-        let settings = GameSettings.shared
-        let top = Float(UIScreen.main.maximumFramesPerSecond)
-        if settings.adaptiveSync && top >= 120 {
-            let capTop = settings.frameRateCap == 0 ? top : min(Float(settings.frameRateCap), top)
-            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: capTop, preferred: capTop)
-        } else if settings.frameRateCap == 0 {
-            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
-        } else {
-            displayLink?.preferredFrameRateRange = .default
         }
     }
     private func applyLiveResolution() {
