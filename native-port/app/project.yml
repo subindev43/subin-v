@@ -90,6 +90,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: vn.iosvn.mugoat
         PRODUCT_NAME: PlayGTA5Native
         TARGETED_DEVICE_FAMILY: "1,2"
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -weak_framework
+          - MetalFX
         # Paid Apple developer accounts can use App/Full.entitlements (more
         # memory); free Apple IDs cannot, so the default asks for nothing.
         CODE_SIGN_ENTITLEMENTS: App/Free.entitlements

@@ -53,6 +53,10 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private let output = UITextView()
     private let fpsLabel = UILabel()
     private var lastFPSLabelUpdate: CFTimeInterval = 0
+    private var autoDrop40Active = false
+    private var lastAdaptiveFPSCheck: CFTimeInterval = 0
+    private var lowFPSStreak = 0
+    private var recoveryStreak = 0
     /// The start screen; it hides once the game's world is up.
     private lazy var home = HomeView(modes: GameMode.allCases.map { ($0.title, $0 == .story ? "book.fill" : "map.fill") }, log: output)
     private var launchButton: UIButton { home.playButton }
@@ -1180,11 +1184,16 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         controller.targetingChanged = { PGSetTargetingMode(Int32(GameSettings.shared.targetingMode)) }
         controller.frameRateChanged = { [weak self] in
             guard let self else { return }
-            self.applyDisplayLinkRefresh()
+            self.autoDrop40Active = false
+            self.lowFPSStreak = 0
+            self.recoveryStreak = 0
             let cap = GameSettings.shared.frameRateCap
-            PGSetPresentPacing(cap > 0 && cap < UIScreen.main.maximumFramesPerSecond ? 1.0 / Double(cap) : 0)
-            guard self.engineStarted else { return }
-            PGSetFrameLimit(cap == 60 ? 1 : cap == 30 ? 2 : 0)
+            self.applyEffectiveFrameRate(cap)
+        }
+        controller.upscalerChanged = { [weak self] in
+            guard let self else { return }
+            GraphicsConfiguration.applyUpscaler(GameSettings.shared, screen: self.view.bounds.size)
+            self.appendLog("Graphics: upscaler changed to \(GameSettings.shared.upscaler.title)")
         }
         controller.openCheat = { [weak self] in self?.showCheatMenu() }
         controller.openMods = { [weak controller, weak self] in
@@ -1375,8 +1384,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             self.appendLog("Thermal state \(state.rawValue): automatic resolution downscale deferred until restart")
         }
     }
-    private func applyDisplayLinkRefresh() {
-        let cap = GameSettings.shared.frameRateCap
+    private func applyDisplayLinkRefresh(_ overrideCap: Int? = nil) {
+        let cap = overrideCap ?? GameSettings.shared.frameRateCap
         let top = Float(UIScreen.main.maximumFramesPerSecond)
         if cap == 0 {
             displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
@@ -1389,6 +1398,48 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             displayLink?.preferredFrameRateRange = .default
         }
     }
+    private func applyEffectiveFrameRate(_ cap: Int) {
+        applyDisplayLinkRefresh(cap)
+        PGSetPresentPacing(cap > 0 && cap < UIScreen.main.maximumFramesPerSecond ? 1.0 / Double(cap) : 0)
+        guard engineStarted else { return }
+        PGSetFrameLimit(cap == 60 ? 1 : cap == 30 ? 2 : 0)
+    }
+    private func updateAdaptiveFrameRate(now: CFTimeInterval, fps: Double) {
+        guard engineStarted, now - lastAdaptiveFPSCheck >= 0.5 else { return }
+        lastAdaptiveFPSCheck = now
+        let proMotion = UIScreen.main.maximumFramesPerSecond >= 120
+        let userCap = GameSettings.shared.frameRateCap
+        let eligible = GameSettings.shared.autoFPSWhenHot && proMotion && (userCap == 0 || userCap >= 60)
+        guard eligible else {
+            if autoDrop40Active {
+                autoDrop40Active = false
+                lowFPSStreak = 0
+                recoveryStreak = 0
+                applyEffectiveFrameRate(userCap)
+            }
+            return
+        }
+        let thermal = ProcessInfo.processInfo.thermalState
+        let hot = (thermal == .serious || thermal == .critical)
+        if !autoDrop40Active {
+            if fps > 10 && fps < 47 { lowFPSStreak += 1 } else { lowFPSStreak = 0 }
+            if hot || lowFPSStreak >= 8 {
+                autoDrop40Active = true
+                lowFPSStreak = 0
+                recoveryStreak = 0
+                applyEffectiveFrameRate(40)
+                appendLog("Adaptive FPS: locked ProMotion pace to 40 FPS (\(hot ? "thermal" : "load")) for even cadence.")
+            }
+        } else {
+            if !hot && fps >= 36 { recoveryStreak += 1 } else { recoveryStreak = 0 }
+            if !hot && recoveryStreak >= 24 {
+                autoDrop40Active = false
+                recoveryStreak = 0
+                applyEffectiveFrameRate(userCap)
+                appendLog("Adaptive FPS: restored target to \(GameSettings.frameRateTitle(userCap)).")
+            }
+        }
+    }
     private func applyLiveResolution() {
         guard engineStarted else { return }
         let settings = GameSettings.shared
@@ -1397,7 +1448,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         let renderHeight = min(maxHeight, thermalScale < 1 ? Int(Double(chosenHeight) * thermalScale) : chosenHeight)
         let (width, height) = GraphicsConfiguration.size(for: bootedPreset, renderHeight: renderHeight, screen: view.bounds.size, matchScreenShape: settings.matchScreenShape)
         PGSetBackBufferSize(Int32(width), Int32(height))
-        appendLog("Graphics: live resize to \(width)×\(height)")
+        GraphicsConfiguration.applyUpscaler(settings, screen: view.bounds.size)
+        appendLog("Graphics: live resize to \(width)×\(height) · \(settings.upscaler.title)")
     }
     @objc private func releaseTouchControls() {
         touchControls.reset(publish: false)
@@ -1441,7 +1493,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         let now = CACurrentMediaTime()
         if now - lastFPSLabelUpdate >= 0.25 {
             let fps = PGRenderedFramesPerSecond()
-            let frames = fps > 0 ? String(format: "%.0f FPS", fps) : "— FPS"
+            updateAdaptiveFrameRate(now: now, fps: fps)
+            let frames = fps > 0 ? (autoDrop40Active ? String(format: "%.0f FPS · 40", fps) : String(format: "%.0f FPS", fps)) : "— FPS"
             fpsLabel.text = frames
             lastFPSLabelUpdate = now
         }

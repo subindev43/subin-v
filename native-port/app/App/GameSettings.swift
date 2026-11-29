@@ -1,5 +1,28 @@
 import Foundation
 
+/// Output image enlargement from internal render resolution to screen pixels.
+enum UpscalerMode: Int, CaseIterable {
+    case off = 0
+    case sharpen = 1
+    case metalFX = 2
+
+    var title: String {
+        switch self {
+        case .off: return L10n.text("Tắt")
+        case .sharpen: return L10n.text("Sharpen (+FPS)")
+        case .metalFX: return L10n.text("MetalFX (iOS 16+)")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .off: return L10n.text("Xuất thẳng khung hình gốc; nhẹ nhất.")
+        case .sharpen: return L10n.text("Làm nét 1-pass siêu nhẹ (~0 MB RAM), nét hơn hẳn khi chạy 540p/720p.")
+        case .metalFX: return L10n.text("MetalFX Spatial của Apple: khử răng cưa mượt hơn, tốn thêm ~50-100 MB RAM.")
+        }
+    }
+}
+
 /// How the engine starts: the same two choices as the web build's loading
 /// screen (Story Mode / Sandbox Mode). Raw values are the engine's start mode.
 enum GameMode: Int, CaseIterable {
@@ -164,6 +187,20 @@ final class GameSettings {
         set { defaults.set(tier.allowedFrameRates.contains(newValue) ? newValue : 30, forKey: "frameRateCap") }
     }
     static func frameRateTitle(_ cap: Int) -> String { cap == 0 ? L10n.text("Unlocked") : "\(cap) FPS" }
+    /// Lower ProMotion pace to 40 FPS (120/3) automatically when device gets hot or drops below 47 FPS.
+    var autoFPSWhenHot: Bool {
+        get { defaults.object(forKey: "autoFPSWhenHot") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "autoFPSWhenHot") }
+    }
+    /// Output upscaler mode (Sharpen on by default for crisp 720p/540p without extra VRAM).
+    var upscaler: UpscalerMode {
+        get {
+            if let raw = defaults.object(forKey: "upscalerMode") as? Int,
+               let mode = UpscalerMode(rawValue: raw) { return mode }
+            return .sharpen
+        }
+        set { defaults.set(newValue.rawValue, forKey: "upscalerMode") }
+    }
 
     // Crash fallback: a launch that never reached a stable world is treated
     // as a memory kill, and the last preset that worked is restored.

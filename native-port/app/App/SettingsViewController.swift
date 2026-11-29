@@ -13,6 +13,7 @@ final class SettingsViewController: UITableViewController {
     var editLayout: (() -> Void)?
     var targetingChanged: (() -> Void)?
     var frameRateChanged: (() -> Void)?
+    var upscalerChanged: (() -> Void)?
     var gameModeChanged: (() -> Void)?
     var openCheat: (() -> Void)?
     var openMods: (() -> Void)?
@@ -90,7 +91,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return isOnline ? 1 : 2
         case .mode: return GameMode.allCases.count
-        case .graphics: return settings.tier.allowed.count + 4
+        case .graphics: return settings.tier.allowed.count + 6
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
@@ -199,7 +200,7 @@ final class SettingsViewController: UITableViewController {
                     }
                 } else if row == 2 {
                     ramCell(cell, &content)
-                } else {
+                } else if row == 3 {
                     content.text = L10n.text("Frame rate")
                     content.secondaryText = L10n.text("40 FPS chia đều màn 120 Hz ProMotion (mượt và mát hơn 60 FPS); 30 FPS ổn định nhất; Unlocked lên tối đa 120 Hz.")
                     let button = UIButton(type: .system)
@@ -213,6 +214,30 @@ final class SettingsViewController: UITableViewController {
                             self.frameRateChanged?()
                             self.reloadFooters()
                             self.tableView.reloadData()
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 4 {
+                    content.text = L10n.text("Tự hạ 40 FPS khi nóng")
+                    content.secondaryText = L10n.text("Trên màn 120 Hz ProMotion: khi nóng hoặc tụt dưới 60 FPS sẽ tự chốt 40 FPS đều nhịp như G-Sync.")
+                    cell.accessoryView = toggle(settings.autoFPSWhenHot, label: L10n.text("Tự hạ 40 FPS khi nóng")) { [weak self] in
+                        self?.settings.autoFPSWhenHot = $0
+                        self?.frameRateChanged?()
+                    }
+                } else {
+                    content.text = L10n.text("Upscaler (Làm nét / MetalFX)")
+                    content.secondaryText = settings.upscaler.detail
+                    let button = UIButton(type: .system)
+                    button.setTitle(settings.upscaler.title + " ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.accessibilityLabel = L10n.text("Upscaler")
+                    button.menu = UIMenu(children: UpscalerMode.allCases.map { mode in
+                        UIAction(title: mode.title, state: mode == settings.upscaler ? .on : .off) { [weak self] _ in
+                            guard let self else { return }
+                            self.settings.upscaler = mode
+                            self.upscalerChanged?()
+                            self.tableView.reloadSections([Section.graphics.rawValue], with: .none)
                         }
                     })
                     button.sizeToFit()

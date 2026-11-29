@@ -172,6 +172,25 @@ enum GraphicsConfiguration {
         return (max(even(width), 320), max(even(height), 240))
     }
 
+    /// Updates output upscaler mode and target drawable pixel size cleanly without touching game backbuffer.
+    static func applyUpscaler(_ settings: GameSettings, screen: CGSize) {
+        let native = UIScreen.main.nativeBounds
+        let screenPxW = Int(max(native.width, native.height))
+        let screenPxH = Int(min(native.width, native.height))
+        let fallbackW = max(320, Int(max(screen.width, screen.height) * UIScreen.main.scale))
+        let fallbackH = max(240, Int(min(screen.width, screen.height) * UIScreen.main.scale))
+        let rawW = screenPxW > 0 ? screenPxW : fallbackW
+        let rawH = screenPxH > 0 ? screenPxH : fallbackH
+        let outH = rawH & ~1
+        let outW: Int
+        if settings.matchScreenShape {
+            outW = rawW & ~1
+        } else {
+            outW = (Int((Double(outH) * 16.0 / 9.0).rounded()) & ~1)
+        }
+        PGSetUpscaler(Int32(settings.upscaler.rawValue), Int32(outW), Int32(outH))
+    }
+
     /// Pass the chosen settings to the engine. Call before PGStartEngine.
     static func apply(_ settings: GameSettings, screen: CGSize) -> String {
         PGSetEngineMemoryMB(Int32(settings.engineMemoryMB))
@@ -190,6 +209,7 @@ enum GraphicsConfiguration {
         // Even frame pacing: VSync is kept off in settings.xml so ProMotion divisors (30, 40, 60 FPS) pace cleanly without double-vsync judder.
         let cap = settings.frameRateCap
         PGSetPresentPacing(cap > 0 && cap < UIScreen.main.maximumFramesPerSecond ? 1.0 / Double(cap) : 0)
-        return "\(preset.title) \(width)×\(height) at \(GameSettings.frameRateTitle(settings.frameRateCap))"
+        applyUpscaler(settings, screen: screen)
+        return "\(preset.title) \(width)×\(height) at \(GameSettings.frameRateTitle(settings.frameRateCap)) · \(settings.upscaler.title)"
     }
 }

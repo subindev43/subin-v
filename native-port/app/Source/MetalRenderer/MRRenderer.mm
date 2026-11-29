@@ -15,6 +15,12 @@
 #include "NativeFrameRate.h"
 #import <UIKit/UIKit.h>
 #include <TargetConditionals.h>
+#if defined(__has_include)
+#if __has_include(<MetalFX/MetalFX.h>) && !TARGET_OS_SIMULATOR
+#import <MetalFX/MetalFX.h>
+#define PG_HAS_METALFX 1
+#endif
+#endif
 #include <pthread.h>
 #include <mutex>
 #include <functional>
@@ -204,9 +210,14 @@ struct Renderer {
 	// dummies and helpers
 	id<MTLBuffer> zeroBuffer;
 	std::unordered_map<uint32_t, id<MTLTexture>> dummyTextures;
-	id<MTLSamplerState> dummySampler, dummyCompare;
-	id<MTLRenderPipelineState> blitPipe, capturePipe;
+	id<MTLSamplerState> dummySampler, dummyCompare, linearClampSampler;
+	id<MTLRenderPipelineState> blitPipe, sharpenPipe, capturePipe;
 	id<MTLDepthStencilState> noDepth;
+	// optional MetalFX spatial upscaler state (mode 2)
+	id mfxScaler = nil;
+	id<MTLTexture> mfxOutTex = nil;
+	uint32_t mfxInW = 0, mfxInH = 0, mfxOutW = 0, mfxOutH = 0;
+	MTLPixelFormat mfxInFmt = MTLPixelFormatInvalid;
 
 	// game shader objects by program (the first object created for each), for program substitutions
 	std::unordered_map<ShaderInfo *, uint32_t> shaderObjects;
@@ -277,6 +288,8 @@ static void storeResult(uint64_t addr, uint64_t value, uint32_t seq);
 // Frame pacing: with a 30/60 FPS cap below the screen's refresh rate, each frame is held for the same
 // number of refreshes instead of alternating 1-2-3 (the visible judder of an uneven frame rate).
 static std::atomic<double> presentInterval{0};
+static std::atomic<int> upscalerMode{1};		// 0 = Off, 1 = Sharpen, 2 = MetalFX
+static std::atomic<int> upscalerOutW{0}, upscalerOutH{0};
 enum CommitReason { CPresent, CFence, CReadback, CIdle, CReasons };
 static const char *kCommitNames[CReasons] = {"present", "fence", "readback", "idle queries"};
 static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
@@ -1900,15 +1913,73 @@ static void present(uint32_t texId) {
 		std::string name;
 		{ std::lock_guard<std::mutex> g(R->captureLock); name.swap(R->captureName); }
 		if (!name.empty()) capture(t, name);
-		CGSize size = CGSizeMake(t->width, t->height);
+		int upMode = upscalerMode.load(std::memory_order_relaxed);
+		int reqOutW = upscalerOutW.load(std::memory_order_relaxed);
+		int reqOutH = upscalerOutH.load(std::memory_order_relaxed);
+		bool canUpscale = (upMode != 0 && reqOutW > (int)t->width && reqOutH > (int)t->height);
+		uint32_t dstW = canUpscale ? (uint32_t)reqOutW : t->width;
+		uint32_t dstH = canUpscale ? (uint32_t)reqOutH : t->height;
+		if (upMode != 2 && R->mfxOutTex) {
+			R->mfxScaler = nil;
+			R->mfxOutTex = nil;
+			R->mfxInW = R->mfxInH = R->mfxOutW = R->mfxOutH = 0;
+		}
+		CGSize size = CGSizeMake(dstW, dstH);
 		if (!CGSizeEqualToSize(R->layer.drawableSize, size)) R->layer.drawableSize = size;
+		id<MTLTexture> srcTex = t->tex;
+		bool useSharpen = (upMode == 1 || (upMode == 2 && !canUpscale)) && R->sharpenPipe && R->linearClampSampler;
+#ifdef PG_HAS_METALFX
+		if (upMode == 2 && canUpscale) {
+			if (@available(iOS 16.0, *)) {
+				if ([MTLFXSpatialScalerDescriptor supportsDevice:R->device]) {
+					MTLPixelFormat inFmt = t->tex.pixelFormat;
+					if (!R->mfxScaler || R->mfxInW != t->width || R->mfxInH != t->height || R->mfxOutW != dstW || R->mfxOutH != dstH || R->mfxInFmt != inFmt) {
+						R->mfxScaler = nil;
+						R->mfxOutTex = nil;
+						MTLFXSpatialScalerDescriptor *desc = [MTLFXSpatialScalerDescriptor new];
+						desc.inputWidth = t->width;
+						desc.inputHeight = t->height;
+						desc.outputWidth = dstW;
+						desc.outputHeight = dstH;
+						desc.colorTextureFormat = inFmt;
+						desc.outputTextureFormat = MTLPixelFormatBGRA8Unorm;
+						desc.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
+						id<MTLFXSpatialScaler> scaler = [desc newSpatialScalerWithDevice:R->device];
+						MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:dstW height:dstH mipmapped:NO];
+						td.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | MTLTextureUsageRenderTarget;
+						td.storageMode = MTLStorageModePrivate;
+						id<MTLTexture> outTex = [R->device newTextureWithDescriptor:td];
+						if (scaler && outTex) {
+							R->mfxScaler = scaler;
+							R->mfxOutTex = outTex;
+							R->mfxInW = t->width; R->mfxInH = t->height; R->mfxOutW = dstW; R->mfxOutH = dstH; R->mfxInFmt = inFmt;
+							logf("MetalFX spatial upscaler active: %ux%u -> %ux%u", t->width, t->height, dstW, dstH);
+						} else {
+							logOnce("mfxinit", "Metal renderer: MetalFX scaler unavailable for %ux%u -> %ux%u, falling back to Sharpen", t->width, t->height, dstW, dstH);
+						}
+					}
+					if (R->mfxScaler && R->mfxOutTex) {
+						id<MTLFXSpatialScaler> scaler = (id<MTLFXSpatialScaler>)R->mfxScaler;
+						scaler.colorTexture = t->tex;
+						scaler.outputTexture = R->mfxOutTex;
+						scaler.inputContentWidth = t->width;
+						scaler.inputContentHeight = t->height;
+						[scaler encodeToCommandBuffer:commandBuffer()];
+						srcTex = R->mfxOutTex;
+						useSharpen = false;
+					}
+				}
+			}
+		}
+#endif
 		drawable = [R->layer nextDrawable];
 		if (drawable) {
 			MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
 			rp.colorAttachments[0].texture = drawable.texture; rp.colorAttachments[0].loadAction = MTLLoadActionDontCare; rp.colorAttachments[0].storeAction = MTLStoreActionStore;
 			id<MTLRenderCommandEncoder> e = [commandBuffer() renderCommandEncoderWithDescriptor:rp];
-			[e setRenderPipelineState:R->blitPipe];
-			[e setFragmentTexture:t->tex atIndex:0];
+			[e setRenderPipelineState:useSharpen ? R->sharpenPipe : R->blitPipe];
+			[e setFragmentTexture:srcTex atIndex:0];
+			if (useSharpen) [e setFragmentSamplerState:R->linearClampSampler atIndex:0];
 			[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 			[e endEncoding];
 			t->lastUse = R->serial;
@@ -1970,19 +2041,28 @@ static void present(uint32_t texId) {
 	if (R->lastPresentMs) frameReportsRecord(tn, tn - R->lastPresentMs, d, R->worldSent, R->work);
 	R->lastPresentMs = tn;
 	R->work = FrameWork();
-	// Clean CPU interval pacing only after WORLD_READY (never during loading, never stalling Metal callbacks).
+	// Phase-locked ProMotion cadence pacing only after WORLD_READY (never during loading, never stalling Metal callbacks).
 	double pacedNow = CACurrentMediaTime();
 	double paceInterval = presentInterval.load(std::memory_order_relaxed);
-	static double lastPacedPresent = 0;
-	if (R->worldSent && paceInterval > 0.0 && lastPacedPresent > 0.0) {
-		double elapsed = pacedNow - lastPacedPresent;
-		double remain = paceInterval - elapsed;
-		if (remain > 0.0005 && remain < 0.05) {
-			usleep((useconds_t)(remain * 1e6));
-			pacedNow = CACurrentMediaTime();
+	static double paceTarget = 0, lastInterval = 0;
+	if (R->worldSent && paceInterval > 0.0) {
+		if (paceInterval != lastInterval || paceTarget <= 0.0) {
+			paceTarget = pacedNow;
+			lastInterval = paceInterval;
 		}
+		double next = paceTarget + paceInterval;
+		if (pacedNow < next) {
+			double remain = next - pacedNow;
+			if (remain > 0.0005 && remain < 0.05) usleep((useconds_t)(remain * 1e6));
+			paceTarget = next;
+		} else {
+			// Late by less than one period: present immediately preserving phase; stutter >= 1 period: resync cadence.
+			paceTarget = (pacedNow - next < paceInterval) ? next : pacedNow;
+		}
+	} else {
+		paceTarget = 0;
+		lastInterval = 0;
 	}
-	lastPacedPresent = pacedNow;
 }
 
 // ---- object creation ----------------------------------------------------------------------------------------------------
@@ -2292,9 +2372,24 @@ static void loop() {
 static const char *kHelperShaders = R"(
 #include <metal_stdlib>
 using namespace metal;
-struct V { float4 p [[position]]; };
-vertex V pg_fullscreen(uint i [[vertex_id]]) { float2 q[3] = {float2(-1, -1), float2(3, -1), float2(-1, 3)}; V v; v.p = float4(q[i], 0, 1); return v; }
+struct V { float4 p [[position]]; float2 uv; };
+vertex V pg_fullscreen(uint i [[vertex_id]]) { float2 q[3] = {float2(-1, -1), float2(3, -1), float2(-1, 3)}; V v; v.p = float4(q[i], 0, 1); v.uv = float2(q[i].x * 0.5 + 0.5, 0.5 - q[i].y * 0.5); return v; }
 fragment float4 pg_blit(V in [[stage_in]], texture2d<float> t [[texture(0)]]) { return t.read(uint2(in.p.xy)); }
+fragment float4 pg_sharpen(V in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {
+	float2 inv = float2(1.0 / float(max(1u, t.get_width())), 1.0 / float(max(1u, t.get_height())));
+	float3 c = t.sample(s, in.uv).rgb;
+	float3 n = t.sample(s, in.uv + float2(0.0, -inv.y)).rgb;
+	float3 s0 = t.sample(s, in.uv + float2(0.0, inv.y)).rgb;
+	float3 w = t.sample(s, in.uv + float2(-inv.x, 0.0)).rgb;
+	float3 e = t.sample(s, in.uv + float2(inv.x, 0.0)).rgb;
+	float3 mn = min(c, min(min(n, s0), min(w, e)));
+	float3 mx = max(c, max(max(n, s0), max(w, e)));
+	float3 blur = (n + s0 + w + e) * 0.25;
+	float contrast = saturate(1.0 - max(max(mx.r - mn.r, mx.g - mn.g), mx.b - mn.b));
+	float k = mix(0.28, 0.55, contrast);
+	float3 sharp = clamp(c + (c - blur) * k, mn, mx);
+	return float4(sharp, 1.0);
+}
 fragment float4 pg_alpha(V in [[stage_in]], texture2d<float> t [[texture(0)]]) { float a = t.read(uint2(in.p.xy)).a; return float4(a, a, a, 1); }
 fragment float4 pg_ds(V in [[stage_in]], depth2d<float> d [[texture(0)]], texture2d<uint> s [[texture(1)]]) { float z = d.read(uint2(in.p.xy)); uint st = s.read(uint2(in.p.xy)).r; return float4(z != 0 ? 1.0 : 0.0, saturate(z * 20.0), st != 0 ? 1.0 : 0.0, 1); }
 struct D { float depth [[depth(any)]]; };
@@ -2335,6 +2430,13 @@ static bool setup() {
 	R->dummySampler = [R->device newSamplerStateWithDescriptor:sd];
 	sd.compareFunction = MTLCompareFunctionAlways;
 	R->dummyCompare = [R->device newSamplerStateWithDescriptor:sd];
+	MTLSamplerDescriptor *lsd = [MTLSamplerDescriptor new];
+	lsd.minFilter = MTLSamplerMinMagFilterLinear;
+	lsd.magFilter = MTLSamplerMinMagFilterLinear;
+	lsd.mipFilter = MTLSamplerMipFilterNotMipmapped;
+	lsd.sAddressMode = MTLSamplerAddressModeClampToEdge;
+	lsd.tAddressMode = MTLSamplerAddressModeClampToEdge;
+	R->linearClampSampler = [R->device newSamplerStateWithDescriptor:lsd];
 	MTLDepthStencilDescriptor *dd = [MTLDepthStencilDescriptor new];
 	R->noDepth = [R->device newDepthStencilStateWithDescriptor:dd];
 	NSError *error = nil;
@@ -2346,6 +2448,9 @@ static bool setup() {
 	pd.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
 	R->blitPipe = [R->device newRenderPipelineStateWithDescriptor:pd error:&error];
 	R->capturePipe = R->blitPipe;
+	pd.fragmentFunction = [helpers newFunctionWithName:@"pg_sharpen"];
+	R->sharpenPipe = [R->device newRenderPipelineStateWithDescriptor:pd error:&error];
+	if (!R->sharpenPipe) logf("Metal renderer: sharpen pipeline failed: %s", error.localizedDescription.UTF8String);
 #if MR_TRACE
 	pd.fragmentFunction = [helpers newFunctionWithName:@"pg_alpha"];
 	T.alphaPipe = [R->device newRenderPipelineStateWithDescriptor:pd error:&error];
@@ -2415,6 +2520,12 @@ extern "C" void PGStartMetalRenderer(void *memory, uint64_t memorySize, uint64_t
 
 extern "C" void PGMetalRendererSetPresentInterval(double seconds) {
 	mr::presentInterval.store(std::isfinite(seconds) && seconds > 0 && seconds <= 0.1 ? seconds : 0);
+}
+
+extern "C" void PGMetalRendererSetUpscaler(int mode, int outputWidth, int outputHeight) {
+	mr::upscalerMode.store(mode >= 0 && mode <= 2 ? mode : 1, std::memory_order_relaxed);
+	mr::upscalerOutW.store(outputWidth > 0 ? outputWidth : 0, std::memory_order_relaxed);
+	mr::upscalerOutH.store(outputHeight > 0 ? outputHeight : 0, std::memory_order_relaxed);
 }
 
 extern "C" double PGMetalRendererFPS(void) {
