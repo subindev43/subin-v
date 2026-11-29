@@ -509,17 +509,19 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         let reflMipBlur = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let fxaaVal = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let vsyncVal = 0
-        let launcherSig = "\(presetLevel)-\(GameSettings.shared.frameRateCap)"
+        let launcherSig = "v3-\(presetLevel)-\(GameSettings.shared.frameRateCap)"
         let lastLauncherSig = UserDefaults.standard.string(forKey: "lastLauncherSettingsSig")
         let launcherPresetChanged = lastLauncherSig != launcherSig
         let safeSettingsXml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <Settings>
           <version value="27" />
-          <configSource>SMC_AUTO</configSource>
+          <configSource>SMC_FIXED</configSource>
           <graphics>
-            <TextureQuality value="\(texVal)" />
-            <ShaderQuality value="1" />
+            <Tessellation value="0" />
+            <LodScale value="\(lodVal)" />
+            <PedLodBias value="0.000000" />
+            <VehicleLodBias value="0.000000" />
             <ShadowQuality value="\(shadowVal)" />
             <ReflectionQuality value="\(reflVal)" />
             <ReflectionMSAA value="0" />
@@ -528,15 +530,17 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             <MSAA value="0" />
             <MSAAFragments value="0" />
             <MSAAPostProcess value="0" />
-            <WaterQuality value="0" />
+            <TextureQuality value="\(texVal)" />
             <ParticleQuality value="0" />
+            <WaterQuality value="0" />
             <GrassQuality value="0" />
+            <ShaderQuality value="1" />
             <DeepSurfaceQuality value="0" />
-            <PedLodBias value="0.000000" />
-            <VehicleLodBias value="0.000000" />
-            <Shadow_Distance value="1.000000" />
             <Shadow_SoftShadows value="0" />
+            <UltraShadows_Enabled value="false" />
             <Shadow_ParticleShadows value="false" />
+            <Shadow_Distance value="1.000000" />
+            <Shadow_LongShadows value="false" />
             <Shadow_SplitZStart value="0.930000" />
             <Shadow_SplitZEnd value="0.890000" />
             <Shadow_aircraftExpBloom value="0.300000" />
@@ -556,12 +560,13 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             <MaxLodScale value="\(lodVal)" />
             <MotionBlurStrength value="0.000000" />
           </graphics>
-          <system>
-            <Windowed value="2" />
-          </system>
           <video>
+            <AdapterIndex value="0" />
+            <OutputIndex value="0" />
+            <RefreshRate value="60" />
             <Windowed value="2" />
             <VSync value="\(vsyncVal)" />
+            <PauseOnFocusLoss value="0" />
           </video>
         </Settings>
         """
@@ -575,6 +580,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                existing.contains("<Settings>") {
                 var sanitized = existing
                 let replacements: [(String, String)] = [
+                    (#"<configSource>[^<]*</configSource>"#, "<configSource>SMC_FIXED</configSource>"),
                     (#"<ShaderQuality\s+value="[^"]*"\s*/>"#, "<ShaderQuality value=\"1\" />"),
                     (#"<MSAA\s+value="[^"]*"\s*/>"#, "<MSAA value=\"0\" />"),
                     (#"<MSAAFragments\s+value="[^"]*"\s*/>"#, "<MSAAFragments value=\"0\" />"),

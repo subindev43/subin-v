@@ -225,8 +225,10 @@ u64 pg_video_memory(u64 reported){
   if (effectiveLimit) {
    uint64_t baseReserve = effectiveLimit <= 3200 ? 1700 : effectiveLimit <= 4600 ? 1850 : 2048;
    uint64_t textures = effectiveLimit > baseReserve + 512 ? effectiveLimit - baseReserve : 1024;
-   mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures*75)/100);
+   // Decoded BC textures hold ~4x game-counted size on iPhone GPUs; keep engine budget conservative to avoid Jetsam streaming stalls.
+   mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures/2));
    if(mb<1024)mb=1024;
+   if(!PGGPUReadsBC()&&effectiveLimit<=4600&&mb>1152)mb=1152;
    if(mb>2047)mb=2047;
   }
  }
