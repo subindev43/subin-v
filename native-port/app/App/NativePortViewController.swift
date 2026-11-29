@@ -278,11 +278,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(lookForGameFiles), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(installChanged), name: .gameInstallChanged, object: nil)
         displayLink = CADisplayLink(target: self, selector: #selector(pollController))
-        // ProMotion screens only run above 60 Hz when the app asks: L10n.text("Unlocked") asks for up to 120.
-        if GameSettings.shared.frameRateCap == 0 {
-            let top = Float(UIScreen.main.maximumFramesPerSecond)
-            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
-        }
+        applyDisplayLinkRefresh()
         displayLink?.add(to: .main, forMode: .common)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioEngineConfigurationChange), name: .AVAudioEngineConfigurationChange, object: audioEngine)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioRouteChange), name: AVAudioSession.routeChangeNotification, object: nil)
@@ -512,7 +508,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         let reflVal = presetLevel >= GraphicsPreset.quality.rawValue ? 1 : 0
         let reflMipBlur = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
         let fxaaVal = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
-        let vsyncVal = GameSettings.shared.frameRateCap == 0 ? 0 : 1
+        let vsyncVal = 0
         let launcherSig = "\(presetLevel)-\(GameSettings.shared.frameRateCap)"
         let lastLauncherSig = UserDefaults.standard.string(forKey: "lastLauncherSettingsSig")
         let launcherPresetChanged = lastLauncherSig != launcherSig
@@ -588,7 +584,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     (#"<DoF\s+value="[^"]*"\s*/>"#, "<DoF value=\"false\" />"),
                     (#"<DX_Version\s+value="[^"]*"\s*/>"#, "<DX_Version value=\"2\" />"),
                     (#"<Tessellation\s+value="[^"]*"\s*/>"#, "<Tessellation value=\"0\" />"),
-                    (#"<Windowed\s+value="[^"]*"\s*/>"#, "<Windowed value=\"2\" />")
+                    (#"<Windowed\s+value="[^"]*"\s*/>"#, "<Windowed value=\"2\" />"),
+                    (#"<VSync\s+value="[^"]*"\s*/>"#, "<VSync value=\"0\" />")
                 ]
                 for (pattern, repl) in replacements {
                     if let regex = try? NSRegularExpression(pattern: pattern) {
@@ -1155,15 +1152,12 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         controller.editLayout = { [weak self] in self?.showLayoutEditor() }
         controller.targetingChanged = { PGSetTargetingMode(Int32(GameSettings.shared.targetingMode)) }
         controller.frameRateChanged = { [weak self] in
-            guard let self, self.engineStarted else { return }
+            guard let self else { return }
+            self.applyDisplayLinkRefresh()
             let cap = GameSettings.shared.frameRateCap
-            PGSetFrameLimit(cap == 0 ? 0 : cap == 60 ? 1 : 2)
-            let top = Float(UIScreen.main.maximumFramesPerSecond)
-            if cap == 0 {
-                self.displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
-            } else {
-                self.displayLink?.preferredFrameRateRange = .default
-            }
+            PGSetPresentPacing(cap > 0 && cap < UIScreen.main.maximumFramesPerSecond ? 1.0 / Double(cap) : 0)
+            guard self.engineStarted else { return }
+            PGSetFrameLimit(cap == 60 ? 1 : cap == 30 ? 2 : 0)
         }
         controller.openCheat = { [weak self] in self?.showCheatMenu() }
         controller.openMods = { [weak controller, weak self] in
@@ -1352,6 +1346,20 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             // The next launch uses the safe preset. Keep the event diagnostic-only
             // until resize is explicitly serialized with the render thread.
             self.appendLog("Thermal state \(state.rawValue): automatic resolution downscale deferred until restart")
+        }
+    }
+    private func applyDisplayLinkRefresh() {
+        let cap = GameSettings.shared.frameRateCap
+        let top = Float(UIScreen.main.maximumFramesPerSecond)
+        if cap == 0 {
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, top), maximum: top, preferred: top)
+        } else if cap == 40 && top >= 120 {
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 40, maximum: 40, preferred: 40)
+        } else if cap == 60 {
+            let hz = min(60, top)
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: hz, preferred: hz)
+        } else {
+            displayLink?.preferredFrameRateRange = .default
         }
     }
     private func applyLiveResolution() {

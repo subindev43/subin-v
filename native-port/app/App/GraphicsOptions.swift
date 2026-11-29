@@ -63,10 +63,11 @@ struct DeviceTier {
     }
 
     var allowedFrameRates: [Int] {
+        let proMotion = UIScreen.main.maximumFramesPerSecond >= 120
         switch performanceClass {
         case .legacy: return [30]
-        case .low: return [30, 60]
-        case .mid, .high: return [30, 60, 0]
+        case .low: return proMotion ? [30, 40, 60] : [30, 60]
+        case .mid, .high: return proMotion ? [30, 40, 60, 0] : [30, 60, 0]
         }
     }
 
@@ -146,10 +147,10 @@ enum GraphicsConfiguration {
         defer { pointers.forEach { free($0) } }
         pointers.withUnsafeMutableBufferPointer { buffer in
             buffer.baseAddress!.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: buffer.count) {
-                PGConfigureEngine($0, UInt32(buffer.count), Int32(width), Int32(height), settings.frameRateCap == 0 ? 0 : settings.frameRateCap == 60 ? 1 : 2)
+                PGConfigureEngine($0, UInt32(buffer.count), Int32(width), Int32(height), settings.frameRateCap == 60 ? 1 : settings.frameRateCap == 30 ? 2 : 0)
             }
         }
-        // Even frame pacing when the cap is below the screen's refresh rate (30 on 60 Hz, 30/60 on 120 Hz).
+        // Even frame pacing: VSync is kept off in settings.xml so ProMotion divisors (30, 40, 60 FPS) pace cleanly without double-vsync judder.
         let cap = settings.frameRateCap
         PGSetPresentPacing(cap > 0 && cap < UIScreen.main.maximumFramesPerSecond ? 1.0 / Double(cap) : 0)
         return "\(preset.title) \(width)×\(height) at \(GameSettings.frameRateTitle(settings.frameRateCap))"

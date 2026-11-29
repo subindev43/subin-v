@@ -201,7 +201,7 @@ final class SettingsViewController: UITableViewController {
                     ramCell(cell, &content)
                 } else {
                     content.text = L10n.text("Frame rate")
-                    content.secondaryText = L10n.text("Higher uses more power and heat; 30 FPS is steadiest. Unlocked goes up to 120 on ProMotion iPhones.")
+                    content.secondaryText = L10n.text("40 FPS chia đều màn 120 Hz ProMotion (mượt và mát hơn 60 FPS); 30 FPS ổn định nhất; Unlocked lên tối đa 120 Hz.")
                     let button = UIButton(type: .system)
                     button.setTitle(GameSettings.frameRateTitle(settings.frameRateCap) + " ▾", for: .normal)
                     button.showsMenuAsPrimaryAction = true

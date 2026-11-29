@@ -118,6 +118,7 @@ targets:
         GCSupportsControllerUserInteraction: true
         # A game: iOS turns on Game Mode while it plays (more CPU/GPU priority, lower controller latency).
         LSApplicationCategoryType: public.app-category.action-games
+        LSSupportsGameMode: true
         GCSupportsGameMode: true
         GCSupportedGameControllers:
           - ProfileName: ExtendedGamepad

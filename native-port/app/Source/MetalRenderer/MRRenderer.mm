@@ -1970,6 +1970,19 @@ static void present(uint32_t texId) {
 	if (R->lastPresentMs) frameReportsRecord(tn, tn - R->lastPresentMs, d, R->worldSent, R->work);
 	R->lastPresentMs = tn;
 	R->work = FrameWork();
+	// Clean CPU interval pacing only after WORLD_READY (never during loading, never stalling Metal callbacks).
+	double pacedNow = CACurrentMediaTime();
+	double paceInterval = presentInterval.load(std::memory_order_relaxed);
+	static double lastPacedPresent = 0;
+	if (R->worldSent && paceInterval > 0.0 && lastPacedPresent > 0.0) {
+		double elapsed = pacedNow - lastPacedPresent;
+		double remain = paceInterval - elapsed;
+		if (remain > 0.0005 && remain < 0.05) {
+			usleep((useconds_t)(remain * 1e6));
+			pacedNow = CACurrentMediaTime();
+		}
+	}
+	lastPacedPresent = pacedNow;
 }
 
 // ---- object creation ----------------------------------------------------------------------------------------------------
