@@ -359,13 +359,18 @@ static Alloc frameAlloc(NSUInteger size, NSUInteger align = 256) {
 	size = std::max<NSUInteger>(size, 4);
 	if (size > FrameRing::CHUNK / 4) {
 		id<MTLBuffer> b = [R->device newBufferWithLength:size options:MTLResourceStorageModeShared];
+		if (!b) { logOnce("framealloc-big", "Metal renderer: failed to allocate %llu-byte staging buffer", (unsigned long long)size); return {nil, 0, nullptr}; }
 		f.big.push_back(b);
 		return {b, 0, (uint8_t *)b.contents};
 	}
 	f.off = (f.off + align - 1) & ~(align - 1);
 	if (f.chunk >= f.chunks.size() || f.off + size > FrameRing::CHUNK) {
 		if (f.chunk < f.chunks.size()) { f.chunk++; f.off = 0; }
-		if (f.chunk >= f.chunks.size()) f.chunks.push_back([R->device newBufferWithLength:FrameRing::CHUNK options:MTLResourceStorageModeShared]);
+		if (f.chunk >= f.chunks.size()) {
+			id<MTLBuffer> nb = [R->device newBufferWithLength:FrameRing::CHUNK options:MTLResourceStorageModeShared];
+			if (!nb) { logOnce("framealloc-chunk", "Metal renderer: failed to allocate 8 MB frame ring chunk"); return {nil, 0, nullptr}; }
+			f.chunks.push_back(nb);
+		}
 	}
 	id<MTLBuffer> b = f.chunks[f.chunk];
 	NSUInteger off = f.off;
@@ -577,6 +582,7 @@ static void uploadTextureInner(const uint32_t *p) {
 			else for (uint32_t l = 0; l < d; l++) [t->tex replaceRegion:MTLRegionMake2D(x, y, w, h) mipmapLevel:mip slice:slice + l withBytes:data + (size_t)l * imageBytes bytesPerRow:bpr bytesPerImage:0];
 		} else {
 			Alloc a = frameAlloc((size_t)imageBytes * d, 16);
+			if (!a.ptr) return;
 			memcpy(a.ptr, data, std::min<size_t>((size_t)imageBytes * d, size));
 			id<MTLBlitCommandEncoder> b = blitEncoder();
 			if (three) [b copyFromBuffer:a.buf sourceOffset:a.off sourceBytesPerRow:bpr sourceBytesPerImage:imageBytes sourceSize:MTLSizeMake(w, h, d) toTexture:t->tex destinationSlice:0 destinationLevel:mip destinationOrigin:MTLOriginMake(x, y, z)];
@@ -603,6 +609,7 @@ static void uploadTextureInner(const uint32_t *p) {
 		} else {
 			a = frameAlloc(outSize, 16);
 			dstBuf = a.ptr;
+			if (!dstBuf) { gTextureStats.decodeFailures++; return; }
 		}
 		uint32_t bx = (w + 3) / 4, by = (h + 3) / 4;
 		bool ok = true;
@@ -664,6 +671,7 @@ static void uploadTextureInner(const uint32_t *p) {
 	} else {
 		size_t total = (size_t)imageBytes * d;
 		Alloc a = frameAlloc(total, 16);
+		if (!a.ptr) { if (decoded) free(decoded); return; }
 		memcpy(a.ptr, data, std::min<size_t>(total, size));
 		id<MTLBlitCommandEncoder> b = blitEncoder();
 		if (three) [b copyFromBuffer:a.buf sourceOffset:a.off sourceBytesPerRow:bpr sourceBytesPerImage:imageBytes sourceSize:MTLSizeMake(w, h, d) toTexture:t->tex destinationSlice:0 destinationLevel:mip destinationOrigin:MTLOriginMake(x, y, z)];
@@ -701,6 +709,7 @@ static void uploadBuffer(const uint32_t *p, bool noOverwrite) {
 	if (!noOverwrite && inFlight(b->lastUse)) {
 		if (b->bind & BIND_UAV) {		// the GPU may write it: the new bytes go in order through the command buffer
 			Alloc a = frameAlloc(size, 16);
+			if (!a.ptr) return;
 			memcpy(a.ptr, data, size);
 			[blitEncoder() copyFromBuffer:a.buf sourceOffset:a.off toBuffer:b->buf destinationOffset:offset size:size & ~3u];
 			b->lastUse = R->serial;
@@ -708,6 +717,7 @@ static void uploadBuffer(const uint32_t *p, bool noOverwrite) {
 		}
 		// renamed: draws already recorded keep reading the old storage (D3D's discard semantics)
 		id<MTLBuffer> fresh = [R->device newBufferWithLength:b->bytes options:MTLResourceStorageModeShared];
+		if (!fresh) { logOnce("buf-rename-oom", "Metal renderer: failed to allocate %u-byte dynamic buffer", b->bytes); return; }
 		if (offset || size < b->bytes) memcpy(fresh.contents, b->buf.contents, b->bytes);
 		b->buf = fresh;
 		b->lastUse = 0;
@@ -722,6 +732,7 @@ static Alloc constantBuffer(Buffer *b, uint32_t need) {
 		cap = (cap + 15) & ~15u;
 		b->cbPad = std::max(b->cbPad, need);
 		Alloc a = frameAlloc(cap);
+		if (!a.ptr || !a.buf) return {R->zeroBuffer, 0, nullptr};
 		memcpy(a.ptr, b->shadow.data(), b->shadow.size());
 		if (cap > b->shadow.size()) memset(a.ptr + b->shadow.size(), 0, cap - b->shadow.size());
 		b->cbBuf = a.buf; b->cbOff = a.off; b->cbCap = cap; b->cbFrame = R->frame;
@@ -815,6 +826,7 @@ static id<MTLTexture> attachmentTexture(Texture *t, uint32_t dxgi) {
 
 // ---- clears and passes ----------------------------------------------------------------------------------------------------
 static void beginOcclusionInPass();
+static inline double finiteClear(double v, double fallback = 0.0) { return std::isfinite(v) ? v : fallback; }
 static void encodeClear(const PendingClear &c) {
 	Texture *t = texture(c.tex);
 	if (!t || !t->tex) return;
@@ -823,7 +835,7 @@ static void encodeClear(const PendingClear &c) {
 	if (c.depth) {
 		d.depthAttachment.texture = t->tex; d.depthAttachment.level = c.mip; d.depthAttachment.slice = c.slice;
 		d.depthAttachment.loadAction = (c.flags & 1) ? MTLLoadActionClear : MTLLoadActionLoad; d.depthAttachment.storeAction = MTLStoreActionStore;
-		d.depthAttachment.clearDepth = c.z;
+		d.depthAttachment.clearDepth = finiteClear(c.z, 1.0);
 		if (t->hasStencil) {
 			d.stencilAttachment.texture = t->tex; d.stencilAttachment.level = c.mip; d.stencilAttachment.slice = c.slice;
 			d.stencilAttachment.loadAction = (c.flags & 2) ? MTLLoadActionClear : MTLLoadActionLoad; d.stencilAttachment.storeAction = MTLStoreActionStore;
@@ -833,7 +845,7 @@ static void encodeClear(const PendingClear &c) {
 		d.colorAttachments[0].texture = t->tex; d.colorAttachments[0].level = c.mip;
 		if (t->dim == 3) d.colorAttachments[0].depthPlane = c.slice; else d.colorAttachments[0].slice = c.slice;
 		d.colorAttachments[0].loadAction = MTLLoadActionClear; d.colorAttachments[0].storeAction = MTLStoreActionStore;
-		d.colorAttachments[0].clearColor = MTLClearColorMake(c.color[0], c.color[1], c.color[2], c.color[3]);
+		d.colorAttachments[0].clearColor = MTLClearColorMake(finiteClear(c.color[0]), finiteClear(c.color[1]), finiteClear(c.color[2]), finiteClear(c.color[3]));
 	}
 	id<MTLRenderCommandEncoder> e = [commandBuffer() renderCommandEncoderWithDescriptor:d];
 	[e endEncoding];
@@ -879,12 +891,14 @@ static bool ensurePass() {
 	for (uint32_t i = 0; i < 8; i++) {
 		Texture *t = texture(R->rt[i].tex);
 		if (!t || !t->tex) continue;
+		id<MTLTexture> tex = attachmentTexture(t, R->rt[i].fmt);
+		if (!tex) continue;
 		auto *a = d.colorAttachments[i];
-		a.texture = attachmentTexture(t, R->rt[i].fmt);
+		a.texture = tex;
 		a.level = std::min(R->rt[i].mip, t->mips - 1);
 		if (t->dim == 3) a.depthPlane = R->rt[i].slice; else a.slice = R->rt[i].slice;
 		PendingClear *c = clearFor(R->rt[i].tex, R->rt[i].mip, R->rt[i].slice, false);
-		if (c) { a.loadAction = MTLLoadActionClear; a.clearColor = MTLClearColorMake(c->color[0], c->color[1], c->color[2], c->color[3]); }
+		if (c) { a.loadAction = MTLLoadActionClear; a.clearColor = MTLClearColorMake(finiteClear(c->color[0]), finiteClear(c->color[1]), finiteClear(c->color[2]), finiteClear(c->color[3])); }
 		else a.loadAction = MTLLoadActionLoad;
 		a.storeAction = MTLStoreActionStore;
 		info.colors[i] = a.texture.pixelFormat; info.colorCount = i + 1;
@@ -899,7 +913,7 @@ static bool ensurePass() {
 		PendingClear *c = clearFor(R->ds.tex, R->ds.mip, R->ds.slice, true);
 		d.depthAttachment.texture = dt->tex; d.depthAttachment.level = mip; d.depthAttachment.slice = R->ds.slice;
 		d.depthAttachment.loadAction = c && (c->flags & 1) ? MTLLoadActionClear : MTLLoadActionLoad;
-		d.depthAttachment.clearDepth = c ? c->z : 1.0;
+		d.depthAttachment.clearDepth = c ? finiteClear(c->z, 1.0) : 1.0;
 		d.depthAttachment.storeAction = MTLStoreActionStore;
 		if (dt->hasStencil) {
 			d.stencilAttachment.texture = dt->tex; d.stencilAttachment.level = mip; d.stencilAttachment.slice = R->ds.slice;
@@ -1216,8 +1230,11 @@ static bool bindStage(int stage, ShaderInfo *info) {
 			Buffer *buf = storageBuffer(stage, b, offset);
 			uint32_t size = 65536;
 			if (b.binding >= 176) {
-				if (buf && !buf->counter) { buf->counter = [R->device newBufferWithLength:16 options:MTLResourceStorageModeShared]; memset(buf->counter.contents, 0, 16); }
-				if (buf) { setBuffer(stage, buf->counter, 0, b.index); size = 16; buf->lastUse = R->serial; }
+				if (buf && !buf->counter) {
+					buf->counter = [R->device newBufferWithLength:16 options:MTLResourceStorageModeShared];
+					if (buf->counter) memset(buf->counter.contents, 0, 16);
+				}
+				if (buf && buf->counter) { setBuffer(stage, buf->counter, 0, b.index); size = 16; buf->lastUse = R->serial; }
 				else setBuffer(stage, R->zeroBuffer, 0, b.index);
 			} else if (buf) { setBuffer(stage, buf->buf, offset, b.index); size = buf->bytes - offset; buf->lastUse = R->serial; }
 			else setBuffer(stage, R->zeroBuffer, 0, b.index);
@@ -1506,6 +1523,7 @@ static bool minimapMaskSwap(Shader *&vs, Shader *&ps) {
 static void drawInner(const uint32_t *p) {
 	uint32_t kind = p[0], count = p[1], inst = p[2], start = p[3], startInstance = p[5];
 	int32_t baseVertex = (int32_t)p[4];
+	if (kind < 4 && (!count || !inst)) { drawOutcome = "SKIP-empty"; R->skipped++; return; }
 	Shader *vs = R->objs.as<Shader>(R->shader[0], OShader);
 	Shader *ps = R->objs.as<Shader>(R->shader[1], OShader);
 	Layout *lay = R->objs.as<Layout>(R->layout, OLayout);
@@ -1602,6 +1620,7 @@ static void drawInner(const uint32_t *p) {
 
 // ---- compute ------------------------------------------------------------------------------------------------------------
 static void dispatch(uint32_t x, uint32_t y, uint32_t z) {
+	if (!x || !y || !z) return;
 	Shader *cs = R->objs.as<Shader>(R->shader[2], OShader);
 	if (!cs || !cs->info) { R->skipped++; logOnce("nocs", "Metal renderer: dispatch without a compute shader"); return; }
 	ShaderInfo *info = cs->info;
@@ -1691,6 +1710,7 @@ static void copyRegion(const uint32_t *p) {
 		logOnce("copyraw" + std::to_string(s->format) + "-" + std::to_string(d->format), "Metal renderer: raw copy between formats %lu and %lu (%ux%u, mip %u to %u)",
 		        (unsigned long)s->format, (unsigned long)d->format, w, h, sMip, dMip);
 		Alloc a = frameAlloc((size_t)bpr * h, 16);
+		if (!a.buf) return;
 		id<MTLBlitCommandEncoder> e = blitEncoder();
 		[e copyFromTexture:s->tex sourceSlice:three ? 0 : sLayer sourceLevel:sMip sourceOrigin:MTLOriginMake(sx, sy, three ? sz : 0) sourceSize:MTLSizeMake(w, h, 1)
 		          toBuffer:a.buf destinationOffset:a.off destinationBytesPerRow:bpr destinationBytesPerImage:bpr * h];
@@ -1750,23 +1770,31 @@ static void generateMips(uint32_t srvId) {
 
 // ---- UAV counters and clears ------------------------------------------------------------------------------------------
 static id<MTLBuffer> counterOf(Buffer *b) {
-	if (!b->counter) { b->counter = [R->device newBufferWithLength:16 options:MTLResourceStorageModeShared]; memset(b->counter.contents, 0, 16); }
+	if (!b->counter) {
+		b->counter = [R->device newBufferWithLength:16 options:MTLResourceStorageModeShared];
+		if (b->counter) memset(b->counter.contents, 0, 16);
+	}
 	return b->counter;
 }
 static void setUavCounter(uint32_t uavId, uint32_t value) {
 	View *u = view(uavId, OUav);
 	Buffer *b = u && u->isBuf ? buffer(u->res) : nullptr;
 	if (!b) return;
+	id<MTLBuffer> cnt = counterOf(b);
+	if (!cnt) return;
 	Alloc a = frameAlloc(4, 16);
+	if (!a.ptr) return;
 	memcpy(a.ptr, &value, 4);
-	[blitEncoder() copyFromBuffer:a.buf sourceOffset:a.off toBuffer:counterOf(b) destinationOffset:0 size:4];
+	[blitEncoder() copyFromBuffer:a.buf sourceOffset:a.off toBuffer:cnt destinationOffset:0 size:4];
 }
 static void copyCounter(uint32_t dstId, uint32_t offset, uint32_t uavId) {
 	Buffer *d = buffer(dstId);
 	View *u = view(uavId, OUav);
 	Buffer *s = u && u->isBuf ? buffer(u->res) : nullptr;
 	if (!d || !d->buf || !s || offset + 4 > d->bytes) return;
-	[blitEncoder() copyFromBuffer:counterOf(s) sourceOffset:0 toBuffer:d->buf destinationOffset:offset size:4];
+	id<MTLBuffer> cnt = counterOf(s);
+	if (!cnt) return;
+	[blitEncoder() copyFromBuffer:cnt sourceOffset:0 toBuffer:d->buf destinationOffset:offset size:4];
 	d->lastUse = R->serial;
 }
 static void clearUav(const uint32_t *p) {
@@ -1781,6 +1809,7 @@ static void clearUav(const uint32_t *p) {
 		if (zero) [blitEncoder() fillBuffer:b->buf range:NSMakeRange(0, b->bytes) value:0];
 		else {
 			Alloc a = frameAlloc(b->bytes, 16);
+			if (!a.ptr) return;
 			uint32_t *w = (uint32_t *)a.ptr;
 			for (uint32_t i = 0; i < b->bytes / 4; i++) w[i] = values[i & 3];
 			[blitEncoder() copyFromBuffer:a.buf sourceOffset:a.off toBuffer:b->buf destinationOffset:0 size:b->bytes & ~3u];
@@ -1798,7 +1827,7 @@ static void clearUav(const uint32_t *p) {
 		if (t->dim == 3) rp.colorAttachments[0].depthPlane = l; else rp.colorAttachments[0].slice = l;
 		rp.colorAttachments[0].loadAction = MTLLoadActionClear; rp.colorAttachments[0].storeAction = MTLStoreActionStore;
 		double c[4];
-		for (int i = 0; i < 4; i++) c[i] = isFloat ? wordFloat(values[i]) : (double)values[i];
+		for (int i = 0; i < 4; i++) c[i] = isFloat ? finiteClear(wordFloat(values[i])) : (double)values[i];
 		rp.colorAttachments[0].clearColor = MTLClearColorMake(c[0], c[1], c[2], c[3]);
 		[[commandBuffer() renderCommandEncoderWithDescriptor:rp] endEncoding];
 	}
@@ -1821,6 +1850,7 @@ static void readback(const uint32_t *p) {
 		uint32_t from = hasBox ? l : 0, n = hasBox ? r - l : std::min(size, s->size);
 		n = std::min<uint64_t>(std::min(n, s->bytes - std::min(s->bytes, from)), R->memSize - addr);
 		Alloc a = frameAlloc((n + 3) & ~3u, 16);
+		if (!a.ptr) { done(); return; }
 		[blitEncoder() copyFromBuffer:s->buf sourceOffset:from toBuffer:a.buf destinationOffset:a.off size:(n + 3) & ~3u];
 		uint8_t *dst = R->mem + addr, *src = a.ptr;
 		R->onComplete.push_back([dst, src, n, done]() { memcpy(dst, src, n); done(); });
@@ -1840,6 +1870,7 @@ static void readback(const uint32_t *p) {
 		if (!w || !h || rowBytes > rowPitch) { done(); return; }
 		uint32_t layers = three ? d : 1;
 		Alloc a = frameAlloc((size_t)bpr * rows * layers, 16);
+		if (!a.ptr) { done(); return; }
 		[blitEncoder() copyFromTexture:s->tex sourceSlice:three ? 0 : layer sourceLevel:mip sourceOrigin:MTLOriginMake(x0, y0, three ? z0 : 0) sourceSize:MTLSizeMake(w, h, layers)
 		                      toBuffer:a.buf destinationOffset:a.off destinationBytesPerRow:bpr destinationBytesPerImage:bpr * rows];
 		uint8_t *src = a.ptr, *mem = R->mem;
@@ -1876,6 +1907,7 @@ static void readback(const uint32_t *p) {
 	if (rowBytes > rowPitch) { logOnce("rbpitch", "Metal renderer: readback row pitch too small"); done(); return; }
 	uint32_t layers = three ? d : 1;
 	Alloc a = frameAlloc((size_t)bpr * h * layers, 16);
+	if (!a.ptr) { done(); return; }
 	[blitEncoder() copyFromTexture:s->tex sourceSlice:three ? 0 : layer sourceLevel:mip sourceOrigin:MTLOriginMake(x0, y0, three ? z0 : 0) sourceSize:MTLSizeMake(w, h, layers)
 	                      toBuffer:a.buf destinationOffset:a.off destinationBytesPerRow:bpr destinationBytesPerImage:bpr * h];
 	uint8_t *src = a.ptr;
@@ -1912,6 +1944,9 @@ static void capture(Texture *t, const std::string &name, id<MTLRenderPipelineSta
 	MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:t->width height:t->height mipmapped:NO];
 	d.usage = MTLTextureUsageRenderTarget; d.storageMode = MTLStorageModePrivate;
 	id<MTLTexture> target = [R->device newTextureWithDescriptor:d];
+	uint32_t bpr = t->width * 4;
+	id<MTLBuffer> out = [R->device newBufferWithLength:(NSUInteger)bpr * t->height options:MTLResourceStorageModeShared];
+	if (!target || !out) return;
 	MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
 	rp.colorAttachments[0].texture = target; rp.colorAttachments[0].loadAction = MTLLoadActionDontCare; rp.colorAttachments[0].storeAction = MTLStoreActionStore;
 	id<MTLRenderCommandEncoder> e = [commandBuffer() renderCommandEncoderWithDescriptor:rp];
@@ -1919,8 +1954,6 @@ static void capture(Texture *t, const std::string &name, id<MTLRenderPipelineSta
 	if (second) [e setFragmentTexture:second atIndex:1];
 	[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 	[e endEncoding];
-	uint32_t bpr = t->width * 4;
-	id<MTLBuffer> out = [R->device newBufferWithLength:(NSUInteger)bpr * t->height options:MTLResourceStorageModeShared];
 	id<MTLBlitCommandEncoder> b = [commandBuffer() blitCommandEncoder];
 	[b copyFromTexture:target sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(t->width, t->height, 1) toBuffer:out destinationOffset:0 destinationBytesPerRow:bpr destinationBytesPerImage:bpr * t->height];
 	[b endEncoding];
@@ -2406,14 +2439,18 @@ static const char *kHelperShaders = R"(
 using namespace metal;
 struct V { float4 p [[position]]; float2 uv; };
 vertex V pg_fullscreen(uint i [[vertex_id]]) { float2 q[3] = {float2(-1, -1), float2(3, -1), float2(-1, 3)}; V v; v.p = float4(q[i], 0, 1); v.uv = float2(q[i].x * 0.5 + 0.5, 0.5 - q[i].y * 0.5); return v; }
-fragment float4 pg_blit(V in [[stage_in]], texture2d<float> t [[texture(0)]]) { return t.read(uint2(in.p.xy)); }
+fragment float4 pg_blit(V in [[stage_in]], texture2d<float> t [[texture(0)]]) {
+	float4 c = t.read(uint2(in.p.xy));
+	return select(float4(0.0, 0.0, 0.0, 1.0), c, isfinite(c));
+}
+static inline float3 san3(float3 v) { return select(float3(0.0), v, isfinite(v)); }
 fragment float4 pg_sharpen(V in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {
 	float2 inv = float2(1.0 / float(max(1u, t.get_width())), 1.0 / float(max(1u, t.get_height())));
-	float3 c = t.sample(s, in.uv).rgb;
-	float3 n = t.sample(s, in.uv + float2(0.0, -inv.y)).rgb;
-	float3 s0 = t.sample(s, in.uv + float2(0.0, inv.y)).rgb;
-	float3 w = t.sample(s, in.uv + float2(-inv.x, 0.0)).rgb;
-	float3 e = t.sample(s, in.uv + float2(inv.x, 0.0)).rgb;
+	float3 c = san3(t.sample(s, in.uv).rgb);
+	float3 n = san3(t.sample(s, in.uv + float2(0.0, -inv.y)).rgb);
+	float3 s0 = san3(t.sample(s, in.uv + float2(0.0, inv.y)).rgb);
+	float3 w = san3(t.sample(s, in.uv + float2(-inv.x, 0.0)).rgb);
+	float3 e = san3(t.sample(s, in.uv + float2(inv.x, 0.0)).rgb);
 	float3 mn = min(c, min(min(n, s0), min(w, e)));
 	float3 mx = max(c, max(max(n, s0), max(w, e)));
 	float3 blur = (n + s0 + w + e) * 0.25;
@@ -2456,8 +2493,10 @@ static bool setup() {
 	R->borderColors = [R->device supportsFamily:MTLGPUFamilyApple7];
 	if (!loadShaderLibrary(R->device)) return false;
 	R->zeroBuffer = [R->device newBufferWithLength:65536 options:MTLResourceStorageModeShared];
+	if (!R->zeroBuffer) return false;
 	memset(R->zeroBuffer.contents, 0, 65536);
 	R->visibility = [R->device newBufferWithLength:OCCLUSION_SLOTS * 8 options:MTLResourceStorageModeShared];
+	if (!R->visibility) return false;
 	MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
 	R->dummySampler = [R->device newSamplerStateWithDescriptor:sd];
 	sd.compareFunction = MTLCompareFunctionAlways;

@@ -68,6 +68,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     /// Mic toggles and audio configuration changes touch the same session and engine: one at a time.
     private let audioQueue = DispatchQueue(label: "mugoat.audio", qos: .userInitiated)
     private var isMicTapInstalled = false
+    private var audioInitialized = false
+    private var isAudioInterrupted = false
     private var displayLink: CADisplayLink?
     private var lastControllerPoll: CFTimeInterval?
     private var lines: [String] = []
@@ -286,6 +288,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         displayLink?.add(to: .main, forMode: .common)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioEngineConfigurationChange), name: .AVAudioEngineConfigurationChange, object: audioEngine)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAudioRouteChange), name: AVAudioSession.routeChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAudioInterruption), name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleMediaServicesReset), name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAppDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(controllerChanged), name: .GCControllerDidDisconnect, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(controllerChanged), name: .GCControllerDidConnect, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(releaseTouchControls), name: UIApplication.willResignActiveNotification, object: nil)
@@ -816,32 +821,55 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     }
 
     private func startAudio() {
+        audioQueue.async { [weak self] in
+            self?.setupAudioSessionAndGraph(resetExisting: false)
+        }
+    }
+
+    private func setupAudioSessionAndGraph(resetExisting: Bool) {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [])
+            if MugoatVoiceIsMicEnabled() {
+                try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+            } else {
+                try session.setCategory(.playback, mode: .default, options: [])
+            }
             try session.setPreferredSampleRate(48000)
             try session.setActive(true)
 
-            let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
-            let source = AVAudioSourceNode(format: format) { _, _, count, audioBufferList in
-                let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
-                if buffers.count >= 2, let left = buffers[0].mData, let right = buffers[1].mData {
-                    PGFillAudio(left.assumingMemoryBound(to: Float.self), right.assumingMemoryBound(to: Float.self), count)
-                } else if buffers.count == 1, let mono = buffers[0].mData {
-                    var tempRight = [Float](repeating: 0, count: Int(count))
-                    PGFillAudio(mono.assumingMemoryBound(to: Float.self), &tempRight, count)
+            if resetExisting {
+                if isMicTapInstalled {
+                    audioEngine.inputNode.removeTap(onBus: 0)
+                    isMicTapInstalled = false
                 }
-                return noErr
+                audioEngine.stop()
+                audioEngine.reset()
+                audioSource = nil
             }
-            audioSource = source
-            audioEngine.attach(source)
-            audioEngine.connect(source, to: audioEngine.mainMixerNode, format: format)
+
+            if audioSource == nil {
+                let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
+                let source = AVAudioSourceNode(format: format) { _, _, count, audioBufferList in
+                    let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+                    if buffers.count >= 2, let left = buffers[0].mData, let right = buffers[1].mData {
+                        PGFillAudio(left.assumingMemoryBound(to: Float.self), right.assumingMemoryBound(to: Float.self), count)
+                    } else if buffers.count == 1, let mono = buffers[0].mData {
+                        var tempRight = [Float](repeating: 0, count: Int(count))
+                        PGFillAudio(mono.assumingMemoryBound(to: Float.self), &tempRight, count)
+                    }
+                    return noErr
+                }
+                audioSource = source
+                audioEngine.attach(source)
+                audioEngine.connect(source, to: audioEngine.mainMixerNode, format: format)
+            }
             #if targetEnvironment(simulator)
             // Simulator runs are silent unless --sound is passed (test runs play through the Mac's speakers).
             if !ProcessInfo.processInfo.arguments.contains("--sound") { audioEngine.mainMixerNode.outputVolume = 0 }
             #endif
             // Silent test runs on a phone.
             if ProcessInfo.processInfo.arguments.contains("--mute") { audioEngine.mainMixerNode.outputVolume = 0 }
+            audioInitialized = true
             audioEngine.prepare()
             try audioEngine.start()
         } catch { appendLog("Native audio setup failed: \(error.localizedDescription)") }
@@ -958,7 +986,76 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
 
     @objc private func handleAudioEngineConfigurationChange(_ notification: Notification) {
         appendLog("[Audio] Cấu hình audio engine thay đổi, tự động khởi động lại...")
-        audioQueue.async { [weak self] in self?.restoreGameAudio(micActive: MugoatVoiceIsMicEnabled()) }
+        audioQueue.async { [weak self] in
+            guard let self, self.audioInitialized, !self.isAudioInterrupted else { return }
+            self.recoverAudioAfterEvent(reinstallMic: MugoatVoiceIsMicEnabled())
+        }
+    }
+
+    @objc private func handleAudioInterruption(_ notification: Notification) {
+        guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+        switch type {
+        case .began:
+            appendLog("[Audio] Bị gián đoạn (cuộc gọi/Siri/hệ thống), tạm dừng audio engine")
+            audioQueue.async { [weak self] in
+                guard let self else { return }
+                self.isAudioInterrupted = true
+                if self.isMicTapInstalled {
+                    self.audioEngine.inputNode.removeTap(onBus: 0)
+                    self.isMicTapInstalled = false
+                }
+                if self.audioEngine.isRunning {
+                    self.audioEngine.pause()
+                }
+            }
+        case .ended:
+            let optsRaw = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optsRaw).contains(.shouldResume)
+            appendLog("[Audio] Hết gián đoạn (shouldResume=\(shouldResume)), khôi phục audio...")
+            audioQueue.async { [weak self] in
+                guard let self else { return }
+                self.isAudioInterrupted = false
+                guard self.audioInitialized else { return }
+                self.recoverAudioAfterEvent(reinstallMic: MugoatVoiceIsMicEnabled())
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    @objc private func handleMediaServicesReset(_ notification: Notification) {
+        appendLog("[Audio] iOS media services đã reset, dựng lại audio engine...")
+        audioQueue.async { [weak self] in
+            guard let self else { return }
+            self.isAudioInterrupted = false
+            self.isMicTapInstalled = false
+            guard self.audioInitialized else { return }
+            self.setupAudioSessionAndGraph(resetExisting: true)
+            if MugoatVoiceIsMicEnabled() {
+                self.configureMicRecording(enabled: true)
+            }
+        }
+    }
+
+    @objc private func handleAppDidBecomeActive() {
+        audioQueue.async { [weak self] in
+            guard let self, self.audioInitialized, !self.audioEngine.isRunning else { return }
+            self.isAudioInterrupted = false
+            self.appendLog("[Audio] Trở lại ứng dụng khi audio đang dừng, tự động khôi phục...")
+            self.recoverAudioAfterEvent(reinstallMic: MugoatVoiceIsMicEnabled())
+        }
+    }
+
+    private func recoverAudioAfterEvent(reinstallMic: Bool) {
+        if audioSource == nil {
+            setupAudioSessionAndGraph(resetExisting: false)
+        }
+        if reinstallMic {
+            configureMicRecording(enabled: true)
+        } else {
+            restoreGameAudio(micActive: false)
+        }
     }
 
     /// Puts the session back for game sound (or voice chat) and makes sure the engine runs.
@@ -1006,6 +1103,12 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         // earpiece case). Forcing the speaker here sent sound past headphones and caused echo.
         let reason = (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init) ?? .unknown
         appendLog("[Audio] Route changed (reason \(reason.rawValue))")
+        if reason == .oldDeviceUnavailable || reason == .override || reason == .categoryChange {
+            audioQueue.async { [weak self] in
+                guard let self, self.audioInitialized, !self.isAudioInterrupted, !self.audioEngine.isRunning else { return }
+                self.recoverAudioAfterEvent(reinstallMic: MugoatVoiceIsMicEnabled())
+            }
+        }
     }
 
     @objc private func controllerChanged() { pollController() }
