@@ -2,6 +2,15 @@ name: Build SUBIN V Single IPA
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: 'Runner macOS ARM64 (đổi sang macos-26/macos-15 nếu một bên bị kẹt hàng chờ)'
+        required: false
+        default: 'macos-26'
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+          - macos-latest
       include_preview:
         description: 'Chạy thêm job chụp ảnh UIKit Simulator (Preview)'
         required: false
@@ -13,5 +22,6 @@ jobs:
   subin_v:
     uses: ./.github/workflows/build-mugoat-native.yml
     with:
+      runner: ${{ inputs.runner || 'macos-26' }}
       include_preview: ${{ inputs.include_preview == true }}
     secrets: inherit
