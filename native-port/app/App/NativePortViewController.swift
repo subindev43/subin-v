@@ -618,8 +618,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     (#"<DX_Version\s+value="[^"]*"\s*/>"#, "<DX_Version value=\"2\" />"),
                     (#"<Tessellation\s+value="[^"]*"\s*/>"#, "<Tessellation value=\"0\" />"),
                     (#"<Windowed\s+value="[^"]*"\s*/>"#, "<Windowed value=\"2\" />"),
-                    (#"<VSync\s+value="[^"]*"\s*/>"#, "<VSync value=\"0\" />")
-                ]
+                    (#"<VSync\s+value="[^"]*"\s*/>"#, "<VSync value=\"0\" />"),
+                    (#"<PostFX\s+value="[^"]*"\s*/>"#, "<PostFX value=\"0\" />"),
+                    (#"<Lighting_FogVolumes\s+value="[^"]*"\s*/>"#, "<Lighting_FogVolumes value=\"false\" />"),
+                    (#"<Shader_SSA\s+value="[^"]*"\s*/>"#, "<Shader_SSA value=\"false\" />")
+                ] + (canUseHighTex ? [] : [(#"<TextureQuality\s+value="[^"]*"\s*/>"#, "<TextureQuality value=\"0\" />")])
                 for (pattern, repl) in replacements {
                     if let regex = try? NSRegularExpression(pattern: pattern) {
                         sanitized = regex.stringByReplacingMatches(in: sanitized, range: NSRange(sanitized.startIndex..., in: sanitized), withTemplate: repl)
@@ -1469,13 +1472,10 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private func applyLiveResolution() {
         guard engineStarted else { return }
         let settings = GameSettings.shared
-        let chosenHeight = settings.renderHeight > 0 ? settings.renderHeight : bootedPreset.height
-        let maxHeight = settings.tier.maximumRenderHeight
-        let renderHeight = min(maxHeight, thermalScale < 1 ? Int(Double(chosenHeight) * thermalScale) : chosenHeight)
-        let (width, height) = GraphicsConfiguration.size(for: bootedPreset, renderHeight: renderHeight, screen: view.bounds.size, matchScreenShape: settings.matchScreenShape)
-        PGSetBackBufferSize(Int32(width), Int32(height))
+        // Changing D3D11 back-buffer dimensions live triggers engine CheckForDeviceChanges/ResizeBuffers
+        // which SIGSEGVs on this WASM build. Keep backbuffer fixed until restart and only update output scaling.
         GraphicsConfiguration.applyUpscaler(settings, screen: view.bounds.size)
-        appendLog("Graphics: live resize to \(width)×\(height) · \(settings.upscaler.title)")
+        appendLog("Graphics: output upscaler updated (\(settings.upscaler.title)); render resolution applies on next launch.")
     }
     @objc private func releaseTouchControls() {
         touchControls.reset(publish: false)

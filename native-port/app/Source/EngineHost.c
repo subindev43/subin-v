@@ -137,7 +137,7 @@ static void pg_streaming_tier_params(uint64_t *reserveMB, uint64_t *bandMB) {
   } else if (limit > 0 && limit <= 3200) {
     *reserveMB = 256; *bandMB = 192; // 4 GB tier: maximize usable budget while keeping Jetsam margin
   } else if (limit > 0 && limit <= 4600) {
-    *reserveMB = 320; *bandMB = 192; // 6 GB / 4096 MB-limit tier: reduce unnecessary mid-drive evictions
+    *reserveMB = 352; *bandMB = 192; // 6 GB / 4096 MB-limit tier: prevent mid-drive Jetsam spikes
   } else {
     *reserveMB = 384; *bandMB = 256; // 8 GB+ / expanded-memory tier
   }
@@ -170,7 +170,7 @@ static int64_t heapCeilingBudget(int64_t result){
  double refusedAt;memcpy(&refusedAt,&bits,8);
  struct timespec now;clock_gettime(CLOCK_MONOTONIC,&now);double since=now.tv_sec+now.tv_nsec/1e9-refusedAt;
  if(since<2)return result<-(int64_t)(64ull<<20)?result:-(int64_t)(64ull<<20);
- if(since<5)return result<0?result:0;
+ if(since<15)return result<0?result:0;
  return result;
 }
 uint64_t pg_streaming_resource_memory(uint64_t engineAvailable){
@@ -227,21 +227,24 @@ u64 pg_video_memory(u64 reported){
   if (effectiveLimit) {
    uint64_t baseReserve = effectiveLimit <= 3200 ? 1700 : effectiveLimit <= 4600 ? 1850 : 2048;
    uint64_t textures = effectiveLimit > baseReserve + 512 ? effectiveLimit - baseReserve : 1024;
-   // Decoded BC textures hold ~4x game-counted size on iPhone GPUs; keep engine budget tight on 4 GB Jetsam devices.
-   mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures/2));
-   if(!PGGPUReadsBC()&&!PGGPUCompressedTextures()&&effectiveLimit<=4600){
+   // Decoded BC textures hold ~4x game-counted size on iPhone GPUs (observed 1648 MB GPU for 404 MB game count).
+   mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures/4));
+   if(!PGGPUReadsBC()&&!PGGPUCompressedTextures()){
     if(effectiveLimit<=2150){
+     if(mb<224)mb=224;
+     if(mb>256)mb=256;
+    }else if(effectiveLimit<=2600){
      if(mb<256)mb=256;
      if(mb>320)mb=320;
-    }else if(effectiveLimit<=2600){
-     if(mb<512)mb=512;
-     if(mb>640)mb=640;
     }else if(effectiveLimit<=3400){
-     if(mb<640)mb=640;
-     if(mb>704)mb=704;
+     if(mb<320)mb=320;
+     if(mb>384)mb=384;
+    }else if(effectiveLimit<=4600){
+     if(mb<448)mb=448;
+     if(mb>512)mb=512;
     }else{
-     if(mb<768)mb=768;
-     if(mb>832)mb=832;
+     if(mb<512)mb=512;
+     if(mb>1024)mb=1024;
     }
    } else {
     if(mb<1024)mb=1024;
@@ -1081,12 +1084,15 @@ static uint64_t pg_enter_script(w2c_game *instance, bool allowFallback) {
   uint64_t *active = pg_pointer(&env, *base + 3088, 8), previous = *active;
   uint64_t threads = *(uint64_t *)pg_pointer(&env, 15409704, 8);
   uint16_t count = *(uint16_t *)pg_pointer(&env, 15409712, 2);
+  if (!threads || !count || threads > env.memory.size - 8) return previous;
+  if (count > 512) count = 512;
   // Free roam does not always run "main": then lend the first running script, otherwise
   // RequestModel has no owner and HasModelLoaded never turns true (spawns time out).
   uint64_t fallback = 0;
   for (uint16_t i = 0; i < count; i++) {
+    if (threads + 8ull * i > env.memory.size - 8) break;
     uint64_t thread = *(uint64_t *)pg_pointer(&env, threads + 8ull * i, 8);
-    if (!thread) continue;
+    if (!thread || thread < 4096 || thread > env.memory.size - 512) continue;
     const char *name = pg_string(&env, thread + 428);
     if (!strcmp(name, "main")) { fallback = thread; break; }
     if (allowFallback && !fallback && name[0]) fallback = thread;
@@ -1260,6 +1266,7 @@ static const PGHospital pg_hospitals[] = {
 
 static int pg_death_frames = 0;
 static int pg_respawn_poll_tick = 0;
+static uint64_t pg_respawn_vectors = 0;
 static void pg_process_player_respawn(w2c_game *instance) {
   if (!atomic_load(&inputBlock)) return;
   // Story Mode uses GTA V's native respawn_controller and mission scripts (Prologue / checkpoints);
@@ -1269,9 +1276,8 @@ static void pg_process_player_respawn(w2c_game *instance) {
   if ((status & (4u | 8u | 16u)) != 0 || PGPauseMenuActive()) { pg_death_frames = 0; return; }
   if (!pg_death_frames && (++pg_respawn_poll_tick % 15) != 0) return;
 
-  uint64_t previous = pg_enter_script(instance, true);
   uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
-  if (!ped) { pg_death_frames = 0; pg_test_leave_script(instance, previous); return; }
+  if (!ped) { pg_death_frames = 0; return; }
 
   MugoatValue deadArgs[2] = { mg_u32(ped), mg_u32(1) };
   uint32_t isDead = mg_call_u32(instance, "mp:IsPedDeadOrDying", deadArgs, 2);
@@ -1279,13 +1285,18 @@ static void pg_process_player_respawn(w2c_game *instance) {
     // If a story mission is active, let GTA V's native mission script manage failure & checkpoint restart.
     // Do not auto-teleport to hospital during missions!
     uint32_t inMission = mg_call_u32(instance, "mp:GetMissionFlag", NULL, 0);
-    if (inMission) { pg_death_frames = 0; pg_test_leave_script(instance, previous); return; }
+    if (inMission) { pg_death_frames = 0; return; }
 
     pg_death_frames++;
-    if (pg_death_frames < 180) { pg_test_leave_script(instance, previous); return; } // ~3.0s delay at 60fps for wasted screen
+    if (pg_death_frames < 180) return; // ~3.0s delay at 60fps for wasted screen
+
+    if (!pg_respawn_vectors) pg_respawn_vectors = w2c_game_f100(instance, 64);
+    if (!pg_respawn_vectors) { pg_death_frames = 0; return; }
+
+    uint64_t previous = pg_enter_script(instance, true);
 
     // Get death location to find nearest hospital
-    uint64_t coordsVector = w2c_game_f100(instance, 32);
+    uint64_t coordsVector = pg_respawn_vectors;
     MugoatValue coordArgs[3] = { mg_u64(coordsVector), mg_u32(ped), mg_u32(1) };
     mg_call_void(instance, "mp:GetEntityCoords", coordArgs, 3);
     float *coords = pg_pointer(&env, coordsVector, 24);
@@ -1326,7 +1337,7 @@ static void pg_process_player_respawn(w2c_game *instance) {
     mg_call_void(instance, "mp:ClearPedTasksImmediately", pedOnlyArgs, 1);
 
     // Teleport to nearest hospital
-    uint64_t hospVector = w2c_game_f100(instance, 32);
+    uint64_t hospVector = pg_respawn_vectors + 32;
     float *hv = pg_pointer(&env, hospVector, 24);
     hv[0] = pg_hospitals[bestIndex].x;
     hv[1] = 0;
@@ -1347,6 +1358,8 @@ static void pg_process_player_respawn(w2c_game *instance) {
       *(uint32_t *)pg_pointer(&env, playerInfo + 936, 4) = 0;
     }
 
+    pg_test_leave_script(instance, previous);
+
     char msg[128];
     snprintf(msg, sizeof msg, "Player respawned at %s (%.1f, %.1f, %.1f)",
              pg_hospitals[bestIndex].name, pg_hospitals[bestIndex].x, pg_hospitals[bestIndex].y, pg_hospitals[bestIndex].z);
@@ -1355,7 +1368,6 @@ static void pg_process_player_respawn(w2c_game *instance) {
   } else {
     pg_death_frames = 0;
   }
-  pg_test_leave_script(instance, previous);
 }
 
 static _Atomic int pg_emergency_exit_mode = 0;
@@ -1397,45 +1409,57 @@ static void pg_process_vehicle_exit(w2c_game *instance) {
 }
 
 static _Atomic int pg_force_skip_scene_flag = 0;
+static _Atomic int pg_force_skip_release_ticks = 0;
 void PGForceSkipScene(void) {
   atomic_store(&pg_force_skip_scene_flag, 1);
-  if (!atomic_load(&inputBlock)) return;
+  pg_log("PGForceSkipScene requested.");
+}
+
+static void pg_process_force_skip_scene(w2c_game *instance) {
+  int release = atomic_load(&pg_force_skip_release_ticks);
+  if (release > 0) {
+    if (atomic_fetch_sub(&pg_force_skip_release_ticks, 1) == 1) {
+      PGSetKey(0x0D, false);
+      PGSetKey(0x20, false);
+    }
+  }
+  int flag = atomic_exchange(&pg_force_skip_scene_flag, 0);
+  if (!flag || !atomic_load(&inputBlock)) return;
   const uint8_t *m = (const uint8_t *)(void *)env.memory.data;
   uint64_t size = env.memory.size;
-  uint64_t cutscene, info, ped, playerInfo;
-  // 1. Force end cutscene in memory
+  uint64_t cutscene = 0, info = 0, pedPtr = 0, playerInfo = 0;
+  // 1. Force end cutscene in memory on the engine's control thread
   if (pg_context_u64(m, size, 19339168, &cutscene) && cutscene && cutscene < size - 3216) {
     *(uint8_t *)pg_pointer(&env, cutscene + 3215, 1) = 0;
   }
   // 2. Clear control disabled flags
   if (pg_context_u64(m, size, 20159720, &info) && info &&
-      pg_context_u64(m, size, info + 8, &ped) && ped &&
-      pg_context_u64(m, size, ped + 4328, &playerInfo) && playerInfo && playerInfo + 940 <= size) {
+      pg_context_u64(m, size, info + 8, &pedPtr) && pedPtr &&
+      pg_context_u64(m, size, pedPtr + 4328, &playerInfo) && playerInfo && playerInfo + 940 <= size) {
     *(uint32_t *)pg_pointer(&env, playerInfo + 936, 4) = 0;
   }
   // 3. Reset load scene if stuck
   if (size > 23389300 && m[23389293] == 1) {
     *(uint8_t *)pg_pointer(&env, 23389293, 1) = 0;
   }
-  // 4. Send Enter/Space to wake up scaleform/mission failed menu
-  PGSetKey(0x0D, true); // VK_RETURN
-  PGSetKey(0x20, true); // VK_SPACE
-  pg_log("PGForceSkipScene memory unfreeze applied.");
-}
+  // 4. Pulse Enter/Space briefly to wake up scaleform/mission failed menu without sticking keys down
+  PGSetKey(0x0D, true);
+  PGSetKey(0x20, true);
+  atomic_store(&pg_force_skip_release_ticks, 4);
 
-static void pg_process_force_skip_scene(w2c_game *instance) {
-  int flag = atomic_exchange(&pg_force_skip_scene_flag, 0);
-  if (!flag) return;
-  uint64_t previous = pg_test_enter_script(instance);
+  uint64_t previous = pg_enter_script(instance, true);
   uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
   if (ped) {
     MugoatValue clearArgs[1] = { mg_u32(ped) };
     mg_call_void(instance, "mp:ClearPedTasksImmediately", clearArgs, 1);
-    MugoatValue resurrectArgs[1] = { mg_u32(ped) };
-    mg_call_void(instance, "mp:ResurrectPed", resurrectArgs, 1);
-    mg_call_void(instance, "mp:ReviveInjuredPed", resurrectArgs, 1);
-    MugoatValue healthArgs[3] = { mg_u32(ped), mg_u32(200), mg_u32(0) };
-    mg_call_void(instance, "mp:SetEntityHealth", healthArgs, 3);
+    MugoatValue deadArgs[2] = { mg_u32(ped), mg_u32(1) };
+    if (mg_call_u32(instance, "mp:IsPedDeadOrDying", deadArgs, 2)) {
+      MugoatValue resurrectArgs[1] = { mg_u32(ped) };
+      mg_call_void(instance, "mp:ResurrectPed", resurrectArgs, 1);
+      mg_call_void(instance, "mp:ReviveInjuredPed", resurrectArgs, 1);
+      MugoatValue healthArgs[3] = { mg_u32(ped), mg_u32(200), mg_u32(0) };
+      mg_call_void(instance, "mp:SetEntityHealth", healthArgs, 3);
+    }
   }
   mg_call_void(instance, "mp:StopCutsceneImmediately", NULL, 0);
   MugoatValue fadeArgs[1] = { mg_u32(500) };

@@ -314,6 +314,17 @@ static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
 		});
 		if (R->visNext > OCCLUSION_SLOTS - 1024 && !R->activeOcclusion) R->visNext = 0;
 	}
+	if (!R->cmd && !drawable && rendererBackgrounded.load(std::memory_order_relaxed)) {
+		uint64_t serial = R->serial++;
+		std::vector<std::function<void()>> callbacks;
+		callbacks.swap(R->onComplete);
+		for (auto &f : callbacks) f();
+		uint64_t prev = R->completed.load();
+		while (prev < serial && !R->completed.compare_exchange_weak(prev, serial)) {}
+		dispatch_semaphore_signal(R->completion);
+		R->lastCommitMs = nowMs();
+		return;
+	}
 	id<MTLCommandBuffer> cb = commandBuffer();
 	// Plain present avoids ProMotion vsync miss stutter (from 40 -> 20 FPS).
 	if (drawable) [cb presentDrawable:drawable];
@@ -446,11 +457,13 @@ static Buffer *buffer(uint32_t id) { return R->objs.as<Buffer>(id, OBuffer); }
 static View *view(uint32_t id, ObjKind k) { return R->objs.as<View>(id, k); }
 static State *state(uint32_t id) { return R->objs.as<State>(id, OState); }
 
+static std::atomic<uint64_t> nextTexGen{1};
 static void createTexture(const uint32_t *p) {
 	uint32_t id = p[0], dim = p[1], w = std::max(1u, p[2]), h = std::max(1u, p[3]), d = std::max(1u, p[4]), mips = std::max(1u, p[5]);
 	uint32_t arraySize = std::max(1u, p[6]), dxgi = p[7], bind = p[8], samples = std::max(1u, p[9]);
 	FormatInfo m = mapFormat(dxgi, bind, dim, samples);
 	auto *t = new Texture(id);
+	t->gen = nextTexGen.fetch_add(1, std::memory_order_relaxed);
 	t->format = m.format; t->dxgi = dxgi; t->bind = bind; t->dim = dim; t->width = w; t->height = dim == 1 ? 1 : h;
 	t->depthOrLayers = dim == 3 ? d : arraySize; t->mips = mips; t->samples = samples;
 	t->isDepth = isDepthFormat(m.format); t->hasStencil = hasStencil(m.format);
@@ -752,17 +765,24 @@ static id<MTLTexture> srvTexture(View *v, Texture *t, const ResBinding &b) {
 	if (b.dim == D3 && t->dim != 3) return nil;
 	if (b.dim != D3 && t->dim == 3) return nil;
 	if (!t->alphaView && type == t->tex.textureType && fmt == t->format && base == 0 && count == mips && first == 0 && slices == (t->dim == 3 ? 1 : layers)) return t->tex;
+	if (v->cachedResId != t->oid || v->cachedGen != t->gen) {
+		v->views.clear();
+		v->cachedTex = nil;
+		v->cachedResId = t->oid;
+		v->cachedGen = t->gen;
+		v->cachedKey = 0;
+	}
 	uint64_t key = fnv(fnv(fnv(fnv(fnv(1469598103934665603ull, type), fmt), base | ((uint64_t)count << 16)), first), slices);
-	if (v->cachedTex && v->cachedResId == t->oid && v->cachedKey == key) return v->cachedTex;
+	if (v->cachedTex && v->cachedResId == t->oid && v->cachedGen == t->gen && v->cachedKey == key) return v->cachedTex;
 	auto it = v->views.find(key);
-	if (it != v->views.end()) { v->cachedResId = t->oid; v->cachedKey = key; v->cachedTex = it->second; return it->second; }
+	if (it != v->views.end()) { v->cachedResId = t->oid; v->cachedGen = t->gen; v->cachedKey = key; v->cachedTex = it->second; return it->second; }
 	id<MTLTexture> out = t->alphaView
 		? [t->tex newTextureViewWithPixelFormat:fmt textureType:type levels:NSMakeRange(base, count) slices:NSMakeRange(first, slices)
 		                                swizzle:MTLTextureSwizzleChannelsMake(MTLTextureSwizzleZero, MTLTextureSwizzleZero, MTLTextureSwizzleZero, MTLTextureSwizzleRed)]
 		: [t->tex newTextureViewWithPixelFormat:fmt textureType:type levels:NSMakeRange(base, count) slices:NSMakeRange(first, slices)];
 	if (!out) logOnce("view" + std::to_string(t->oid), "Metal renderer: SRV view failed (texture %u)", t->oid);
 	v->views[key] = out;
-	if (out) { v->cachedResId = t->oid; v->cachedKey = key; v->cachedTex = out; }
+	if (out) { v->cachedResId = t->oid; v->cachedGen = t->gen; v->cachedKey = key; v->cachedTex = out; }
 	return out;
 }
 static id<MTLTexture> uavTexture(View *u, Texture *t, const ResBinding &b) {
@@ -1909,11 +1929,11 @@ static void capture(Texture *t, const std::string &name, id<MTLRenderPipelineSta
 }
 
 static void present(uint32_t texId) {
-	flushClears();
+	bool isBackgrounded = rendererBackgrounded.load(std::memory_order_relaxed);
+	if (!isBackgrounded) flushClears();
 	endEncoders();
 	Texture *t = texture(texId);
 	id<CAMetalDrawable> drawable = nil;
-	bool isBackgrounded = rendererBackgrounded.load(std::memory_order_relaxed);
 	if (t && t->tex && R->layer && !isBackgrounded) {
 		std::string name;
 		{ std::lock_guard<std::mutex> g(R->captureLock); name.swap(R->captureName); }
@@ -1941,7 +1961,7 @@ static void present(uint32_t texId) {
 					if (!R->mfxScaler || R->mfxInW != t->width || R->mfxInH != t->height || R->mfxOutW != dstW || R->mfxOutH != dstH || R->mfxInFmt != inFmt) {
 						R->mfxScaler = nil;
 						R->mfxOutTex = nil;
-						bool mfxMemOk = os_proc_available_memory() >= (256ull * 1024 * 1024);
+						bool mfxMemOk = os_proc_available_memory() >= (384ull * 1024 * 1024);
 						if (mfxMemOk) {
 							MTLFXSpatialScalerDescriptor *desc = [MTLFXSpatialScalerDescriptor new];
 							desc.inputWidth = t->width;
@@ -2145,6 +2165,9 @@ static void destroyObject(uint32_t oid) {
 	if (o->kind == OQuery && R->activeOcclusion == o) { endOcclusionInPass(); R->activeOcclusion = nullptr; }
 	if (o->kind == OQuery) for (auto &pq : R->pendingQueries) if (pq.q == o) pq.q = nullptr;
 	if (o->kind == OShader) { Shader *s = (Shader *)o; auto it = s->info ? R->shaderObjects.find(s->info) : R->shaderObjects.end(); if (it != R->shaderObjects.end() && it->second == oid) R->shaderObjects.erase(it); }
+	if (o->kind == OTexture || o->kind == OBuffer || o->kind == OSrv || o->kind == OUav || o->kind == OState) {
+		for (auto &c : R->cache) c.reset();
+	}
 	if (o->kind == OBuffer || o->kind == OLayout || o->kind == OState || o->kind == OShader) R->pipeDirty = true;
 	R->objs.erase(oid);
 }

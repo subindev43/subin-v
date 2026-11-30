@@ -119,8 +119,8 @@ final class SettingsViewController: UITableViewController {
             }
             return text
         case .graphics:
-            var text = L10n.text("Resolution changes apply right away. ")
-            text += engineRunning ? L10n.text("Preset and frame rate changes apply the next time you start the game.") : L10n.text("Presets apply when you press Play.")
+            var text = engineRunning ? L10n.text("Upscaler and frame rate changes apply right away. ") : L10n.text("Presets and resolution apply when you press Play. ")
+            text += engineRunning ? L10n.text("Preset and render resolution changes apply the next time you start the game.") : ""
             if settings.graphicsPreset != bootPreset && engineRunning { text += " Restart needed for \(settings.graphicsPreset.title)." }
             if settings.tier.risky(settings.graphicsPreset) { text += " Presets above the recommended one can run out of memory or overheat on this phone; if a launch fails, the game falls back automatically." }
             return text
@@ -176,7 +176,7 @@ final class SettingsViewController: UITableViewController {
                 cell.selectionStyle = .none
                 if row == 0 {
                     content.text = L10n.text("Resolution")
-                    content.secondaryText = currentSizeText() + L10n.text(" · changes right away")
+                    content.secondaryText = currentSizeText() + (engineRunning ? L10n.text(" · takes effect next launch") : L10n.text(" · applies on Play"))
                     let button = UIButton(type: .system)
                     button.setTitle(resolutionTitle(settings.renderHeight) + " ▾", for: .normal)
                     button.showsMenuAsPrimaryAction = true

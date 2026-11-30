@@ -112,6 +112,7 @@ struct DeviceTier {
             if processAllowanceMB <= 2150 { cap = min(cap, 432) }
             else if processAllowanceMB <= 2800 { cap = min(cap, 540) }
             else if processAllowanceMB <= 3400 { cap = min(cap, 720) }
+            else if processAllowanceMB <= 4600 { cap = min(cap, 900) }
         }
         return cap
     }
