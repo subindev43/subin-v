@@ -31,7 +31,7 @@ enum GameFiles {
             if isComplete { return ("Game files OK", "All \(fileCount) game files are there and complete.") }
             var parts: [String] = []
             if !inICloud.isEmpty {
-                parts.append("\(Self.count(inICloud.count, "file is", "files are")) only in iCloud, not on this iPhone (for example \(inICloud[0].path)). The game can't read them from there: move the game folder to Files › On My iPhone › Mugoat.")
+                parts.append("\(Self.count(inICloud.count, "file is", "files are")) only in iCloud, not on this iPhone (for example \(inICloud[0].path)). The game can't read them from there: move the game folder to Files › On My iPhone › SUBIN V.")
             }
             if !missing.isEmpty {
                 let bytes = missing.reduce(0) { $0 + $1.expected }

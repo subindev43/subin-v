@@ -203,13 +203,13 @@
     "en": "1290p · more detail, needs more memory",
     "vi": "1290p · nhiều chi tiết, cần nhiều RAM hơn"
   },
-  "Cài đặt Mugoat": {
-    "en": "Mugoat settings",
-    "vi": "Cài đặt Mugoat"
+  "Cài đặt SUBIN V": {
+    "vi": "Cài đặt SUBIN V",
+    "en": "SUBIN V Settings"
   },
-  "Mugoat settings": {
-    "en": "Mugoat settings",
-    "vi": "Cài đặt Mugoat"
+  "SUBIN V settings": {
+    "en": "SUBIN V settings",
+    "vi": "Cài đặt SUBIN V"
   },
   "Dữ liệu game": {
     "en": "Game data",
@@ -220,8 +220,8 @@
     "vi": "Dữ liệu game"
   },
   "Điều khiển: cảm ứng": {
-    "en": "Controls: touch",
-    "vi": "Điều khiển: cảm ứng"
+    "vi": "Điều khiển: cảm ứng",
+    "en": "Controls: Touch"
   },
   "Controls: touch": {
     "en": "Controls: touch",
@@ -339,13 +339,13 @@
     "en": "Reopen the app and import before pressing Play",
     "vi": "Mở lại app, nhập trước khi bấm Vào game"
   },
-  "Chọn tệp .mugoatsave đã xuất": {
-    "en": "Choose an exported .mugoatsave file",
-    "vi": "Chọn tệp .mugoatsave đã xuất"
+  "Chọn tệp .subinsave đã xuất": {
+    "en": "Choose an exported .subinsave file",
+    "vi": "Chọn tệp .subinsave đã xuất"
   },
-  "Choose an exported .mugoatsave file": {
-    "en": "Choose an exported .mugoatsave file",
-    "vi": "Chọn tệp .mugoatsave đã xuất"
+  "Choose an exported .subinsave file": {
+    "en": "Choose an exported .subinsave file",
+    "vi": "Chọn tệp .subinsave đã xuất"
   },
   "Xem tệp mới nhất sau khi game lưu": {
     "en": "Refresh after the game has saved",
@@ -491,13 +491,13 @@
     "en": "Save data exceeds 16 MB; export individual files instead.",
     "vi": "Dữ liệu save vượt giới hạn 16 MB; hãy xuất từng tệp cần thiết."
   },
-  "Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › Mugoat › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế.": {
-    "en": "Save progress using the phone or a save point in GTA V, then back up here. Backups are in Files › Mugoat › SaveBackups. Restore before starting the game; existing saves are backed up before replacement.",
-    "vi": "Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › Mugoat › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế."
+  "Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › SUBIN V › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế.": {
+    "en": "Save progress using the phone or a save point in GTA V, then back up here. Backups are in Files › SUBIN V › SaveBackups. Restore before starting the game; existing saves are backed up before replacement.",
+    "vi": "Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › SUBIN V › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế."
   },
-  "Save progress using the phone or a save point in GTA V, then back up here. Backups are in Files › Mugoat › SaveBackups. Restore before starting the game; existing saves are backed up before replacement.": {
-    "en": "Save progress using the phone or a save point in GTA V, then back up here. Backups are in Files › Mugoat › SaveBackups. Restore before starting the game; existing saves are backed up before replacement.",
-    "vi": "Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › Mugoat › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế."
+  "Save progress using the phone or a save point in GTA V, then back up here. Backups are in Files › SUBIN V › SaveBackups. Restore before starting the game; existing saves are backed up before replacement.": {
+    "en": "Save progress using the phone or a save point in GTA V, then back up here. Backups are in Files › SUBIN V › SaveBackups. Restore before starting the game; existing saves are backed up before replacement.",
+    "vi": "Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › SUBIN V › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế."
   },
   "Đóng": {
     "vi": "Đóng",
@@ -1491,13 +1491,13 @@
     "en": "Already on this iPhone",
     "vi": "Dữ liệu đã có trên iPhone"
   },
-  "Trong ứng dụng Tệp, chuyển thư mục game đã giải nén vào Trên iPhone › Mugoat. App sẽ tự tìm dữ liệu bên trong.": {
-    "en": "Easiest: in the Files app, move your unpacked game folder into On My iPhone › Mugoat. The app finds it there by itself, however deep it is.",
-    "vi": "Trong ứng dụng Tệp, chuyển thư mục game đã giải nén vào Trên iPhone › Mugoat. App sẽ tự tìm dữ liệu bên trong."
+  "Trong ứng dụng Tệp, chuyển thư mục game đã giải nén vào Trên iPhone › SUBIN V. App sẽ tự tìm dữ liệu bên trong.": {
+    "en": "Easiest: in the Files app, move your unpacked game folder into On My iPhone › SUBIN V. The app finds it there by itself, however deep it is.",
+    "vi": "Trong ứng dụng Tệp, chuyển thư mục game đã giải nén vào Trên iPhone › SUBIN V. App sẽ tự tìm dữ liệu bên trong."
   },
-  "Easiest: in the Files app, move your unpacked game folder into On My iPhone › Mugoat. The app finds it there by itself, however deep it is.": {
-    "en": "Easiest: in the Files app, move your unpacked game folder into On My iPhone › Mugoat. The app finds it there by itself, however deep it is.",
-    "vi": "Trong ứng dụng Tệp, chuyển thư mục game đã giải nén vào Trên iPhone › Mugoat. App sẽ tự tìm dữ liệu bên trong."
+  "Easiest: in the Files app, move your unpacked game folder into On My iPhone › SUBIN V. The app finds it there by itself, however deep it is.": {
+    "en": "Easiest: in the Files app, move your unpacked game folder into On My iPhone › SUBIN V. The app finds it there by itself, however deep it is.",
+    "vi": "Trong ứng dụng Tệp, chuyển thư mục game đã giải nén vào Trên iPhone › SUBIN V. App sẽ tự tìm dữ liệu bên trong."
   },
   "Dữ liệu ở nơi khác? Chọn thư mục chứa game để app tìm bên trong.": {
     "en": "Somewhere else? Choose any folder above it, even On My iPhone itself, and the app searches everything inside.",
@@ -1819,13 +1819,13 @@
     "vi": "Quản lý Mod & Tệp game",
     "en": "Mod & Game File Manager"
   },
-  "Xem dữ liệu game & thư mục Mugoat trên iPhone để cài Mod": {
-    "vi": "Xem dữ liệu game & thư mục Mugoat trên iPhone để cài Mod",
-    "en": "Manage game data & Mugoat folder in Files app to install mods"
+  "Xem dữ liệu game & thư mục SUBIN V trên iPhone để cài Mod": {
+    "vi": "Xem dữ liệu game & thư mục SUBIN V trên iPhone để cài Mod",
+    "en": "Manage game data & SUBIN V folder in Files app to install mods"
   },
-  "Menu Mod cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể chép mod vào thư mục Mugoat trong ứng dụng Tệp.": {
-    "vi": "Menu Mod cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể chép mod vào thư mục Mugoat trong ứng dụng Tệp.",
-    "en": "Mod menu allows activating trainer features, spawning vehicles and gameplay tweaks. You can also copy mods to the Mugoat folder in the Files app."
+  "Menu Mod cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể chép mod vào thư mục SUBIN V trong ứng dụng Tệp.": {
+    "vi": "Menu Mod cho phép kích hoạt ngay các tính năng gian lận, spawn phương tiện và can thiệp game. Bạn cũng có thể chép mod vào thư mục SUBIN V trong ứng dụng Tệp.",
+    "en": "Mod menu allows activating trainer features, spawning vehicles and gameplay tweaks. You can also copy mods to the SUBIN V folder in the Files app."
   },
   "Aim, left hand": {
     "vi": "Ngắm bắn (tay trái)",
@@ -1903,9 +1903,9 @@
     "vi": "Quản lý Mod riêng biệt",
     "en": "Dedicated Mod Manager"
   },
-  "Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › Mugoat › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.": {
-    "vi": "Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › Mugoat › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.",
-    "en": "Copy mod files (.rpf, .meta, .yft, .ytd) into Files › On My iPhone › Mugoat › mods. Use Import Mod to extract archives. Readme .txt files are not counted as mods."
+  "Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › SUBIN V › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.": {
+    "vi": "Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › SUBIN V › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.",
+    "en": "Copy mod files (.rpf, .meta, .yft, .ytd) into Files › On My iPhone › SUBIN V › mods. Use Import Mod to extract archives. Readme .txt files are not counted as mods."
   },
   "Đã giải nén %d tệp vào thư mục mods. Tệp hướng dẫn không được tính là mod.": {
     "vi": "Đã giải nén %d tệp vào thư mục mods. Tệp hướng dẫn không được tính là mod.",
@@ -1975,12 +1975,8 @@
     "vi": "Sao lưu & Khôi phục",
     "en": "Backup & Restore"
   },
-  "Cài đặt SUBIN V": {
-    "vi": "Cài đặt SUBIN V",
-    "en": "SUBIN V Settings"
-  },
-  "Điều khiển: cảm ứng": {
-    "vi": "Điều khiển: cảm ứng",
-    "en": "Controls: Touch"
+  "In the SUBIN V folder": {
+    "vi": "Trong thư mục SUBIN V",
+    "en": "In the SUBIN V folder"
   }
 }

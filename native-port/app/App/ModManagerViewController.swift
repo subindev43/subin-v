@@ -21,7 +21,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
         ("Mô tô Pegassi Bati 801", "bati", "bicycle")
     ]
 
-    /// The dedicated mods directory: Files › On My iPhone › Mugoat › mods
+    /// The dedicated mods directory: Files › On My iPhone › SUBIN V › mods
     static var modsDirectory: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let url = docs.appendingPathComponent("mods")
@@ -86,7 +86,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch section {
         case 0:
-            return L10n.text("Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › Mugoat › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.")
+            return L10n.text("Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › SUBIN V › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.")
         case 2:
             return L10n.text("Bấm vào phương tiện để triệu hồi ngay trước mặt nhân vật. Có thể nhập tên model bất kỳ từ bản mod hoặc GTA V gốc.")
         default: return nil
@@ -111,8 +111,8 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 L10n.text("Làm mới danh sách Mod")
             ]
             let subs = [
-                L10n.text("Chọn tệp từ Tệp hoặc iCloud để tự động cài vào Mugoat"),
-                "Files › On My iPhone › Mugoat › mods",
+                L10n.text("Chọn tệp từ Tệp hoặc iCloud để tự động cài vào SUBIN V"),
+                "Files › On My iPhone › SUBIN V › mods",
                 L10n.text("Quét lại thư mục sau khi chép file qua máy tính hoặc app Tệp")
             ]
             let icons = ["square.and.arrow.down.fill", "folder.fill.badge.gearshape", "arrow.clockwise"]
@@ -125,7 +125,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
         case 1:
             if modFiles.isEmpty {
                 cell.textLabel?.text = L10n.text("Chưa có tệp Mod nào")
-                cell.detailTextLabel?.text = L10n.text("Bấm 'Nhập Mod từ tệp' ở trên hoặc chép file vào thư mục Mugoat/mods.")
+                cell.detailTextLabel?.text = L10n.text("Bấm 'Nhập Mod từ tệp' ở trên hoặc chép file vào thư mục SUBIN V/mods.")
                 cell.imageView?.image = UIImage(systemName: "tray")
                 cell.imageView?.tintColor = Theme.secondaryText
                 cell.selectionStyle = .none
@@ -302,8 +302,8 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     private func showFolderInfo() {
         let path = Self.modsDirectory.path
         let alert = UIAlertController(
-            title: L10n.text("Thư mục Mod Mugoat"),
-            message: "\(L10n.text("Đường dẫn trên iPhone:"))\n\(path)\n\n\(L10n.text("Mở app 'Tệp' › 'Trên iPhone' › 'Mugoat' › 'mods' để quản lý hoặc chép đè tệp mod."))",
+            title: L10n.text("Thư mục Mod SUBIN V"),
+            message: "\(L10n.text("Đường dẫn trên iPhone:"))\n\(path)\n\n\(L10n.text("Mở app 'Tệp' › 'Trên iPhone' › 'SUBIN V' › 'mods' để quản lý hoặc chép đè tệp mod."))",
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: L10n.text("Sao chép đường dẫn"), style: .default) { _ in

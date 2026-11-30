@@ -93,7 +93,7 @@ struct SaveStore {
         }
         try manager.createDirectory(at: backups, withIntermediateDirectories: true)
         let formatter = DateFormatter(); formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let url = backups.appendingPathComponent("Mugoat-\(formatter.string(from: Date()))-\(UUID().uuidString.prefix(6)).mugoatsave")
+        let url = backups.appendingPathComponent("SUBIN-V-\(formatter.string(from: Date()))-\(UUID().uuidString.prefix(6)).subinsave")
         try JSONEncoder().encode(Archive(schema: 1, created: Date(), entries: entries)).write(to: url, options: .atomic)
         return url
     }

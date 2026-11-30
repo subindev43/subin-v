@@ -126,7 +126,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
         let buttons = UIStackView(arrangedSubviews: [find, pick, UIView()])
         buttons.spacing = 10
         return card(L10n.text("Already on this iPhone"), [
-            note(L10n.text("Easiest: in the Files app, move your unpacked game folder into On My iPhone › Mugoat. The app finds it there by itself, however deep it is.")),
+            note(L10n.text("Easiest: in the Files app, move your unpacked game folder into On My iPhone › SUBIN V. The app finds it there by itself, however deep it is.")),
             note(L10n.text("Somewhere else? Choose any folder above it, even On My iPhone itself, and the app searches everything inside.")),
             buttons
         ])
@@ -206,7 +206,7 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
         let server = GameSettings.shared.assetServer
         if let report, found {
             if report.isComplete {
-                setStatus(true, title: "Ready to play", detail: "\"\(GameFolder.name)\" \(GameFolder.inAppFolder ? "in the Mugoat folder" : "on this iPhone"): all \(report.fileCount) game files checked (\(GameFiles.Report.size(report.totalBytes))).")
+                setStatus(true, title: "Ready to play", detail: "\"\(GameFolder.name)\" \(GameFolder.inAppFolder ? "in the SUBIN V folder" : "on this iPhone"): all \(report.fileCount) game files checked (\(GameFiles.Report.size(report.totalBytes))).")
             } else {
                 // In use with problems: the player chose Play anyway for this folder.
                 setStatus(true, title: "Ready, with \(report.problems.count) problem \(report.problems.count == 1 ? "file" : "files")", detail: "You chose to play anyway. " + report.explanation.message)
@@ -215,11 +215,11 @@ final class GameFilesViewController: UIViewController, UIDocumentPickerDelegate,
             setStatus(true, title: "Ready to play", detail: "\"\(GameFolder.name)\" on this iPhone.")
         } else if let problem = GameFolder.appFolderReport {
             let explanation = problem.explanation
-            setStatus(false, title: explanation.title, detail: "Found a game folder in Mugoat, but it can't be used yet. " + explanation.message)
+            setStatus(false, title: explanation.title, detail: "Found a game folder in SUBIN V, but it can't be used yet. " + explanation.message)
         } else if !server.isEmpty {
             setStatus(true, title: L10n.text("Streaming from your server"), detail: server)
         } else if lookedAgain {
-            setStatus(false, title: "Nothing in this app's folder", detail: "The app looked through every folder in On My iPhone › Mugoat and found no game. If your game is somewhere else (another folder, or another app's folder), tap Choose a folder… below and pick it, or pick On My iPhone itself to search everything. iOS only lets an app into other folders once you pick them.")
+            setStatus(false, title: "Nothing in this app's folder", detail: "The app looked through every folder in On My iPhone › SUBIN V and found no game. If your game is somewhere else (another folder, or another app's folder), tap Choose a folder… below and pick it, or pick On My iPhone itself to search everything. iOS only lets an app into other folders once you pick them.")
         } else {
             setStatus(nil, title: "No game files yet", detail: "Use one of the ways below. Whichever you choose, the app checks every file before you play.")
         }

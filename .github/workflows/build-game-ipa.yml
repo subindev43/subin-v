@@ -1,4 +1,4 @@
-name: Build Mugoat Single IPA
+name: Build SUBIN V Single IPA
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 jobs:
-  mugoat:
+  subin_v:
     uses: ./.github/workflows/build-mugoat-native.yml
     with:
       include_preview: ${{ inputs.include_preview == true }}

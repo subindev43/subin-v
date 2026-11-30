@@ -39,7 +39,7 @@ final class SaveViewController: UITableViewController, UIDocumentPickerDelegate 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { section == 0 ? L10n.text("Sao lưu & khôi phục") : L10n.text("Tệp đang có") + " · \(files.count)" }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard section == 0 else { return nil }
-        return L10n.text("Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › Mugoat › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế.")
+        return L10n.text("Lưu tiến trình bằng điện thoại hoặc điểm lưu trong GTA V. Sau đó sao lưu tại đây. Bản sao nằm trong Tệp › SUBIN V › SaveBackups. Khôi phục khi chưa vào game; save hiện có được sao lưu trước khi thay thế.")
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "saveCell") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "saveCell")
@@ -55,7 +55,7 @@ final class SaveViewController: UITableViewController, UIDocumentPickerDelegate 
             let symbols = ["square.and.arrow.up", "square.and.arrow.down", "arrow.clockwise", "folder.badge.plus"]
             cell.textLabel?.text = titles[indexPath.row]
             cell.imageView?.image = UIImage(systemName: symbols[indexPath.row]); cell.imageView?.tintColor = Theme.accent
-            cell.detailTextLabel?.text = indexPath.row == 0 ? L10n.text("Tạo bản sao và chọn nơi lưu hoặc chia sẻ") : indexPath.row == 1 ? (engineRunning ? L10n.text("Mở lại app, nhập trước khi bấm Vào game") : L10n.text("Chọn tệp .mugoatsave đã xuất")) : L10n.text("Xem tệp mới nhất sau khi game lưu")
+            cell.detailTextLabel?.text = indexPath.row == 0 ? L10n.text("Tạo bản sao và chọn nơi lưu hoặc chia sẻ") : indexPath.row == 1 ? (engineRunning ? L10n.text("Mở lại app, nhập trước khi bấm Vào game") : L10n.text("Chọn tệp .subinsave đã xuất")) : L10n.text("Xem tệp mới nhất sau khi game lưu")
             cell.accessoryType = .disclosureIndicator
             if indexPath.row == 3 { cell.detailTextLabel?.text = L10n.text("Chọn thư mục chứa userdata và sandbox, ví dụ Muguet/saves") }
             if [1, 3].contains(indexPath.row) && engineRunning { cell.textLabel?.textColor = Theme.tertiaryText }

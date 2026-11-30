@@ -113,7 +113,7 @@ final class GameSettings {
     static let targetingTitles = [L10n.text("Traditional lock-on"), L10n.text("Assisted aim"), L10n.text("Assisted free aim"), L10n.text("Free aim")]
 
     /// nil until the player has chosen on the launch screen.
-    /// Only the Los Santos map is exposed in Mugoat.
+    /// Only the Los Santos map is exposed in SUBIN V.
     var sandboxMap: Int {
         get { 0 }
         set { defaults.set(0, forKey: "sandboxMap") }

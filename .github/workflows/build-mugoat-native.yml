@@ -1,4 +1,4 @@
-name: Build Mugoat Native IPA
+name: Build SUBIN V Native IPA
 on:
   workflow_dispatch:
     inputs:
@@ -16,7 +16,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: mugoat-native-ipa
+  group: subin-v-native-ipa
   cancel-in-progress: false
 jobs:
   interface-preview:
@@ -62,7 +62,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: Mugoat-UIKit-previews
+          name: SUBIN-V-UIKit-previews
           path: native-port/app/Preview/*.png
           if-no-files-found: error
   build:
@@ -160,15 +160,15 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/mugoat-v2.ipa"
           ./build_ipa.sh --mirror "$RUNNER_TEMP/game-files"
-          shasum -a 256 Mugoat-AppleID-Free.ipa Mugoat-Cert-Paid.ipa > SHA256SUMS.txt
+          shasum -a 256 SUBIN-V-AppleID-Free.ipa SUBIN-V-Cert-Paid.ipa > SHA256SUMS.txt
           echo "Build optimizations: C/C++ -O2, Swift -O whole-module" >> "$GITHUB_STEP_SUMMARY"
           codesign --verify --deep --strict app/Build/IPA-Free/Payload/PlayGTA5Native.app
           codesign --verify --deep --strict app/Build/IPA-Paid/Payload/PlayGTA5Native.app
           plutil -lint app/Build/IPA-Free/Payload/PlayGTA5Native.app/Info.plist
-          unzip -t Mugoat-AppleID-Free.ipa > /dev/null
-          unzip -t Mugoat-Cert-Paid.ipa > /dev/null
-          python3 app/Scripts/verify_native_ipa.py Mugoat-AppleID-Free.ipa --revision "$GITHUB_SHA" > Native-IPA-Free-validation.json
-          python3 app/Scripts/verify_native_ipa.py Mugoat-Cert-Paid.ipa --revision "$GITHUB_SHA" > Native-IPA-Paid-validation.json
+          unzip -t SUBIN-V-AppleID-Free.ipa > /dev/null
+          unzip -t SUBIN-V-Cert-Paid.ipa > /dev/null
+          python3 app/Scripts/verify_native_ipa.py SUBIN-V-AppleID-Free.ipa --revision "$GITHUB_SHA" > Native-IPA-Free-validation.json
+          python3 app/Scripts/verify_native_ipa.py SUBIN-V-Cert-Paid.ipa --revision "$GITHUB_SHA" > Native-IPA-Paid-validation.json
       - name: Test native runtime and BC texture fallback
         working-directory: native-port/app
         run: |
@@ -181,41 +181,39 @@ jobs:
           MUGUET_ARTIFACT_KEY: ${{ secrets.MUGUET_ARTIFACT_KEY_V4 }}
         run: |
           if [ -n "${MUGUET_ARTIFACT_KEY:-}" ]; then
-            node app/Scripts/ipa-artifact.cjs encrypt Mugoat-AppleID-Free.ipa Mugoat-AppleID-Free.enc
-            node app/Scripts/ipa-artifact.cjs encrypt Mugoat-Cert-Paid.ipa Mugoat-Cert-Paid.enc
+            node app/Scripts/ipa-artifact.cjs encrypt SUBIN-V-AppleID-Free.ipa SUBIN-V-AppleID-Free.enc
+            node app/Scripts/ipa-artifact.cjs encrypt SUBIN-V-Cert-Paid.ipa SUBIN-V-Cert-Paid.enc
           else
             echo "Skipping artifact encryption (MUGUET_ARTIFACT_KEY_V4 not set)."
           fi
-      - name: Publish IPAs to Release v2.0 (if tag/permissions available)
+      - name: Publish IPAs to Release v2.1.2 (if tag/permissions available)
         working-directory: native-port
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp Mugoat-AppleID-Free.ipa SUBIN-V-AppleID-Free.ipa
-          cp Mugoat-Cert-Paid.ipa SUBIN-V-Cert-Paid.ipa
-          gh release view v2.0 --repo "$GITHUB_REPOSITORY" || gh release create v2.0 --title "SUBIN V v2.0" --notes "Bản build SUBIN V Cyberpunk Neon" --repo "$GITHUB_REPOSITORY"
-          gh release upload v2.0 SUBIN-V-AppleID-Free.ipa SUBIN-V-Cert-Paid.ipa SHA256SUMS.txt Native-IPA-Free-validation.json Native-IPA-Paid-validation.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view v2.1.2 --repo "$GITHUB_REPOSITORY" || gh release create v2.1.2 --title "SUBIN V v2.1.2" --notes "SUBIN V v2.1.2 Rose Noir" --repo "$GITHUB_REPOSITORY"
+          gh release upload v2.1.2 SUBIN-V-AppleID-Free.ipa SUBIN-V-Cert-Paid.ipa SHA256SUMS.txt Native-IPA-Free-validation.json Native-IPA-Paid-validation.json --repo "$GITHUB_REPOSITORY" --clobber
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: SUBIN-V-IPAs
           path: |
-            native-port/Mugoat-AppleID-Free.ipa
-            native-port/Mugoat-Cert-Paid.ipa
+            native-port/SUBIN-V-AppleID-Free.ipa
+            native-port/SUBIN-V-Cert-Paid.ipa
             native-port/SHA256SUMS.txt
             native-port/Native-IPA-*-validation.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: Mugoat-Native-IPAs-encrypted
+          name: SUBIN-V-Native-IPAs-encrypted
           path: |
-            native-port/Mugoat-AppleID-Free.enc
-            native-port/Mugoat-Cert-Paid.enc
+            native-port/SUBIN-V-AppleID-Free.enc
+            native-port/SUBIN-V-Cert-Paid.enc
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: Mugoat-compiler-logs
+          name: SUBIN-V-compiler-logs
           path: native-port/app/Build/xcodebuild.log
           if-no-files-found: ignore
       - name: Preserve validated native compilation even if packaging fails

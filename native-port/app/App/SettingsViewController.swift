@@ -145,7 +145,7 @@ final class SettingsViewController: UITableViewController {
         case .cheat:
             if isOnline {
                 content.text = L10n.text("Quản lý Mod riêng biệt")
-                content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục Mugoat/mods")
+                content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục SUBIN V/mods")
                 cell.accessoryType = .disclosureIndicator
                 cell.selectionStyle = .default
             } else if indexPath.row == 0 {
@@ -155,7 +155,7 @@ final class SettingsViewController: UITableViewController {
                 cell.selectionStyle = .default
             } else {
                 content.text = L10n.text("Quản lý Mod riêng biệt")
-                content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục Mugoat/mods")
+                content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục SUBIN V/mods")
                 cell.accessoryType = .disclosureIndicator
                 cell.selectionStyle = .default
             }
@@ -404,7 +404,7 @@ final class SettingsViewController: UITableViewController {
         }
         if indexPath.section == Section.device.rawValue, indexPath.row == 4 {
             LocalizedUI.chooseLanguage(from: self) { [weak self] in
-                self?.title = L10n.text("Cài đặt Mugoat")
+                self?.title = L10n.text("Cài đặt SUBIN V")
                 self?.tableView.reloadData()
             }
             return
