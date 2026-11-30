@@ -623,6 +623,14 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     (#"<Lighting_FogVolumes\s+value="[^"]*"\s*/>"#, "<Lighting_FogVolumes value=\"false\" />"),
                     (#"<Shader_SSA\s+value="[^"]*"\s*/>"#, "<Shader_SSA value=\"false\" />")
                 ] + (canUseHighTex ? [] : [(#"<TextureQuality\s+value="[^"]*"\s*/>"#, "<TextureQuality value=\"0\" />")])
+                  + (!isLegacyTier ? [] : [
+                      (#"<ShadowQuality\s+value="[^"]*"\s*/>"#, "<ShadowQuality value=\"-1\" />"),
+                      (#"<ReflectionQuality\s+value="[^"]*"\s*/>"#, "<ReflectionQuality value=\"0\" />"),
+                      (#"<Reflection_MipBlur\s+value="[^"]*"\s*/>"#, "<Reflection_MipBlur value=\"false\" />"),
+                      (#"<GrassQuality\s+value="[^"]*"\s*/>"#, "<GrassQuality value=\"0\" />"),
+                      (#"<ParticleQuality\s+value="[^"]*"\s*/>"#, "<ParticleQuality value=\"0\" />"),
+                      (#"<WaterQuality\s+value="[^"]*"\s*/>"#, "<WaterQuality value=\"0\" />")
+                  ])
                 for (pattern, repl) in replacements {
                     if let regex = try? NSRegularExpression(pattern: pattern) {
                         sanitized = regex.stringByReplacingMatches(in: sanitized, range: NSRange(sanitized.startIndex..., in: sanitized), withTemplate: repl)

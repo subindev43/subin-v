@@ -133,7 +133,7 @@ static void pg_streaming_tier_params(uint64_t *reserveMB, uint64_t *bandMB) {
     if (sysctlbyname("hw.memsize", &phys, &sz, NULL, 0) == 0) limit = phys >> 20;
   }
   if (limit > 0 && limit <= 2200) {
-    *reserveMB = 160; *bandMB = 96; // 3 GB (iPhone SE 2 / XR): tight headroom reserve so world load finishes under ~2 GB Jetsam
+    *reserveMB = 192; *bandMB = 96; // 3 GB (iPhone SE 2 / XR): tight headroom reserve so Prologue/world finishes under ~2 GB Jetsam
   } else if (limit > 0 && limit <= 3200) {
     *reserveMB = 256; *bandMB = 192; // 4 GB tier: maximize usable budget while keeping Jetsam margin
   } else if (limit > 0 && limit <= 4600) {
@@ -231,8 +231,8 @@ u64 pg_video_memory(u64 reported){
    mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures/4));
    if(!PGGPUReadsBC()&&!PGGPUCompressedTextures()){
     if(effectiveLimit<=2150){
-     if(mb<224)mb=224;
-     if(mb>256)mb=256;
+     if(mb<160)mb=160;
+     if(mb>192)mb=192;
     }else if(effectiveLimit<=2600){
      if(mb<256)mb=256;
      if(mb>320)mb=320;
