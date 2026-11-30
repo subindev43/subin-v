@@ -32,6 +32,22 @@ enum GraphicsPreset: Int, CaseIterable {
     /// (`Default Selected Level 0 for GPU` forces TextureQuality=2 / GrassQuality=1 / ShadowQuality=1)
     /// while keeping shaderQuality pinned to 1 for Metal.
     func engineOptions(for tier: DeviceTier) -> [String] {
+        if tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150) {
+            return [
+                "-shaderQuality=1",
+                "-textureQuality=0",
+                "-shadowQuality=-1",
+                "-reflectionQuality=0",
+                "-particleQuality=0",
+                "-grassQuality=0",
+                "-cityDensity=0",
+                "-lodScale=0",
+                "-pedLodBias=0",
+                "-vehicleLodBias=0",
+                "-pedVariety=0",
+                "-vehicleVariety=0"
+            ]
+        }
         let canHighTex = tier.supportsBCTextures || tier.processAllowanceMB >= 4800
         let tex = (canHighTex && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
         let shadow = (tier.processAllowanceMB > 3400 && self == .max) ? 1 : (rawValue >= GraphicsPreset.balanced.rawValue ? 0 : -1)
@@ -76,8 +92,8 @@ struct DeviceTier {
 
     enum PerformanceClass { case legacy, low, mid, high }
     var performanceClass: PerformanceClass {
-        // A11/2 GB-class devices need a hard 30 FPS/low-memory envelope.
-        if physicalMemoryMB <= 3000 || model.hasPrefix("iPhone10") { return .legacy }
+        // A11 / 3 GB-class devices (iPhone 8/X, XR, SE 2) need a 432p / 30 FPS / low-memory envelope.
+        if physicalMemoryMB <= 3150 || model.hasPrefix("iPhone10") { return .legacy }
         if physicalMemoryMB <= 4000 { return .low }
         if physicalMemoryMB <= 6000 { return .mid }
         return .high
@@ -86,14 +102,15 @@ struct DeviceTier {
     var maximumRenderHeight: Int {
         var cap: Int
         switch performanceClass {
-        case .legacy: cap = 540
+        case .legacy: cap = 432
         case .low: cap = 720
         case .mid: cap = 1080
         case .high: cap = 1440
         }
-        // OS Jetsam limit matters on Free Apple ID / low-entitlement installs (e.g. ~2.3 GB on 4 GB, ~3.0 GB on 6 GB).
+        // OS Jetsam limit matters on Free Apple ID / low-entitlement installs (e.g. ~1.9 GB on SE2, ~2.3 GB on 4 GB, ~3.0 GB on 6 GB).
         if processAllowanceMB > 0 {
-            if processAllowanceMB <= 2800 { cap = min(cap, 540) }
+            if processAllowanceMB <= 2150 { cap = min(cap, 432) }
+            else if processAllowanceMB <= 2800 { cap = min(cap, 540) }
             else if processAllowanceMB <= 3400 { cap = min(cap, 720) }
         }
         return cap

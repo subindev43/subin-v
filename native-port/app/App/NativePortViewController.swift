@@ -53,7 +53,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private let output = UITextView()
     private let fpsLabel = UILabel()
     private var lastFPSLabelUpdate: CFTimeInterval = 0
-    private var autoDrop40Active = false
+    private var adaptiveTargetCap: Int? = nil
     private var lastAdaptiveFPSCheck: CFTimeInterval = 0
     private var lowFPSStreak = 0
     private var recoveryStreak = 0
@@ -486,6 +486,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         home.settingsButton.isHidden = true
         home.layoutButton.isHidden = true
         engineStarted = true
+        applyDisplayLinkRefresh()
         refreshModeChoice()
         bootedMode = mode
         let testMap = mode == .sandbox && GameSettings.shared.sandboxMap == 1
@@ -505,15 +506,16 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         // applied in GTA V's Pause Menu while sanitizing options that crash Metal (ShaderQuality != 1, MSAA, TXAA, DoF).
         let presetLevel = bootedPreset.rawValue
         let tier = GameSettings.shared.tier
-        let canUseHighTex = tier.supportsBCTextures || tier.processAllowanceMB >= 4800
+        let isLegacyTier = tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150)
+        let canUseHighTex = !isLegacyTier && (tier.supportsBCTextures || tier.processAllowanceMB >= 4800)
         let texVal = (canUseHighTex && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let afVal = presetLevel >= GraphicsPreset.quality.rawValue ? 4 : 0
-        let lodVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.400000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
-        let densityVal = presetLevel >= GraphicsPreset.quality.rawValue ? "0.250000" : "0.100000"
-        let shadowVal = (tier.processAllowanceMB > 3400 && presetLevel >= GraphicsPreset.max.rawValue) ? 1 : presetLevel >= GraphicsPreset.balanced.rawValue ? 0 : -1
-        let reflVal = presetLevel >= GraphicsPreset.quality.rawValue ? 1 : 0
-        let reflMipBlur = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
-        let fxaaVal = presetLevel >= GraphicsPreset.quality.rawValue ? "true" : "false"
+        let afVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 4 : 0
+        let lodVal = isLegacyTier ? "0.000000" : presetLevel >= GraphicsPreset.quality.rawValue ? "0.400000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
+        let densityVal = isLegacyTier ? "0.000000" : presetLevel >= GraphicsPreset.quality.rawValue ? "0.250000" : "0.100000"
+        let shadowVal = isLegacyTier ? -1 : (tier.processAllowanceMB > 3400 && presetLevel >= GraphicsPreset.max.rawValue) ? 1 : presetLevel >= GraphicsPreset.balanced.rawValue ? 0 : -1
+        let reflVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
+        let reflMipBlur = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
+        let fxaaVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
         let vsyncVal = 0
         let reqHeight = GameSettings.shared.renderHeight > 0 ? GameSettings.shared.renderHeight : bootedPreset.height
         let safeHeight = min(reqHeight, tier.maximumRenderHeight)
@@ -1184,7 +1186,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         controller.targetingChanged = { PGSetTargetingMode(Int32(GameSettings.shared.targetingMode)) }
         controller.frameRateChanged = { [weak self] in
             guard let self else { return }
-            self.autoDrop40Active = false
+            self.adaptiveTargetCap = nil
             self.lowFPSStreak = 0
             self.recoveryStreak = 0
             let cap = GameSettings.shared.frameRateCap
@@ -1385,6 +1387,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         }
     }
     private func applyDisplayLinkRefresh(_ overrideCap: Int? = nil) {
+        guard engineStarted else {
+            // Keep UI idle on Home/Settings cool at ~15 Hz instead of spinning at 60-120 Hz.
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 20, preferred: 15)
+            return
+        }
         let cap = overrideCap ?? GameSettings.shared.frameRateCap
         let top = Float(UIScreen.main.maximumFramesPerSecond)
         if cap == 0 {
@@ -1395,7 +1402,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             let hz = min(60, top)
             displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: hz, preferred: hz)
         } else {
-            displayLink?.preferredFrameRateRange = .default
+            let hz = Float(min(max(cap, 24), Int(top)))
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: hz, maximum: hz, preferred: hz)
         }
     }
     private func applyEffectiveFrameRate(_ cap: Int) {
@@ -1409,10 +1417,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         lastAdaptiveFPSCheck = now
         let proMotion = UIScreen.main.maximumFramesPerSecond >= 120
         let userCap = GameSettings.shared.frameRateCap
-        let eligible = GameSettings.shared.autoFPSWhenHot && proMotion && (userCap == 0 || userCap >= 60)
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let eligible = GameSettings.shared.autoFPSWhenHot && (userCap == 0 || userCap >= 40)
         guard eligible else {
-            if autoDrop40Active {
-                autoDrop40Active = false
+            if adaptiveTargetCap != nil {
+                adaptiveTargetCap = nil
                 lowFPSStreak = 0
                 recoveryStreak = 0
                 applyEffectiveFrameRate(userCap)
@@ -1420,23 +1429,40 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             return
         }
         let thermal = ProcessInfo.processInfo.thermalState
-        let hot = (thermal == .serious || thermal == .critical)
-        if !autoDrop40Active {
-            if fps > 10 && fps < 47 { lowFPSStreak += 1 } else { lowFPSStreak = 0 }
-            if hot || lowFPSStreak >= 8 {
-                autoDrop40Active = true
-                lowFPSStreak = 0
+        let serious = (thermal == .serious)
+        let critical = (thermal == .critical)
+        if let active = adaptiveTargetCap {
+            if (critical || lowPower) && active > 30 {
+                adaptiveTargetCap = 30
                 recoveryStreak = 0
-                applyEffectiveFrameRate(40)
-                appendLog("Adaptive FPS: locked ProMotion pace to 40 FPS (\(hot ? "thermal" : "load")) for even cadence.")
+                applyEffectiveFrameRate(30)
+                appendLog("Adaptive FPS: stepped down to 30 FPS (\(lowPower ? "low power" : "critical heat")) for cool-down.")
+                return
+            }
+            if !serious && !critical && !lowPower && fps >= Double(active - 4) {
+                recoveryStreak += 1
+                if recoveryStreak >= 24 {
+                    adaptiveTargetCap = nil
+                    recoveryStreak = 0
+                    applyEffectiveFrameRate(userCap)
+                    appendLog("Adaptive FPS: restored target to \(GameSettings.frameRateTitle(userCap)).")
+                }
+            } else {
+                recoveryStreak = 0
             }
         } else {
-            if !hot && fps >= 36 { recoveryStreak += 1 } else { recoveryStreak = 0 }
-            if !hot && recoveryStreak >= 24 {
-                autoDrop40Active = false
-                recoveryStreak = 0
-                applyEffectiveFrameRate(userCap)
-                appendLog("Adaptive FPS: restored target to \(GameSettings.frameRateTitle(userCap)).")
+            let want30 = lowPower || critical || (!proMotion && serious)
+            let dropThreshold = proMotion && (userCap == 0 || userCap >= 60) ? 47.0 : 27.0
+            if fps > 10 && fps < dropThreshold { lowFPSStreak += 1 } else { lowFPSStreak = 0 }
+            if want30 || (proMotion && (serious || lowFPSStreak >= 8)) {
+                let target = want30 ? 30 : 40
+                if userCap == 0 || target < userCap {
+                    adaptiveTargetCap = target
+                    lowFPSStreak = 0
+                    recoveryStreak = 0
+                    applyEffectiveFrameRate(target)
+                    appendLog("Adaptive FPS: locked pace to \(target) FPS (\(lowPower ? "low power" : (serious || critical) ? "thermal" : "load")).")
+                }
             }
         }
     }
@@ -1494,7 +1520,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         if now - lastFPSLabelUpdate >= 0.25 {
             let fps = PGRenderedFramesPerSecond()
             updateAdaptiveFrameRate(now: now, fps: fps)
-            let frames = fps > 0 ? (autoDrop40Active ? String(format: "%.0f FPS · 40", fps) : String(format: "%.0f FPS", fps)) : "— FPS"
+            let frames = fps > 0 ? (adaptiveTargetCap.map { String(format: "%.0f FPS · %d", fps, $0) } ?? String(format: "%.0f FPS", fps)) : "— FPS"
             fpsLabel.text = frames
             lastFPSLabelUpdate = now
         }

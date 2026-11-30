@@ -15,6 +15,9 @@
 #include "NativeFrameRate.h"
 #import <UIKit/UIKit.h>
 #include <TargetConditionals.h>
+#if !TARGET_OS_SIMULATOR
+#include <os/proc.h>
+#endif
 #if defined(__has_include)
 #if __has_include(<MetalFX/MetalFX.h>) && !TARGET_OS_SIMULATOR
 #import <MetalFX/MetalFX.h>
@@ -290,6 +293,7 @@ static void storeResult(uint64_t addr, uint64_t value, uint32_t seq);
 static std::atomic<double> presentInterval{0};
 static std::atomic<int> upscalerMode{1};		// 0 = Off, 1 = Sharpen, 2 = MetalFX
 static std::atomic<int> upscalerOutW{0}, upscalerOutH{0};
+static std::atomic<bool> rendererBackgrounded{false};
 enum CommitReason { CPresent, CFence, CReadback, CIdle, CReasons };
 static const char *kCommitNames[CReasons] = {"present", "fence", "readback", "idle queries"};
 static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
@@ -1909,7 +1913,8 @@ static void present(uint32_t texId) {
 	endEncoders();
 	Texture *t = texture(texId);
 	id<CAMetalDrawable> drawable = nil;
-	if (t && t->tex && R->layer) {
+	bool isBackgrounded = rendererBackgrounded.load(std::memory_order_relaxed);
+	if (t && t->tex && R->layer && !isBackgrounded) {
 		std::string name;
 		{ std::lock_guard<std::mutex> g(R->captureLock); name.swap(R->captureName); }
 		if (!name.empty()) capture(t, name);
@@ -1936,26 +1941,31 @@ static void present(uint32_t texId) {
 					if (!R->mfxScaler || R->mfxInW != t->width || R->mfxInH != t->height || R->mfxOutW != dstW || R->mfxOutH != dstH || R->mfxInFmt != inFmt) {
 						R->mfxScaler = nil;
 						R->mfxOutTex = nil;
-						MTLFXSpatialScalerDescriptor *desc = [MTLFXSpatialScalerDescriptor new];
-						desc.inputWidth = t->width;
-						desc.inputHeight = t->height;
-						desc.outputWidth = dstW;
-						desc.outputHeight = dstH;
-						desc.colorTextureFormat = inFmt;
-						desc.outputTextureFormat = MTLPixelFormatBGRA8Unorm;
-						desc.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
-						id<MTLFXSpatialScaler> scaler = [desc newSpatialScalerWithDevice:R->device];
-						MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:dstW height:dstH mipmapped:NO];
-						td.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | MTLTextureUsageRenderTarget;
-						td.storageMode = MTLStorageModePrivate;
-						id<MTLTexture> outTex = [R->device newTextureWithDescriptor:td];
-						if (scaler && outTex) {
-							R->mfxScaler = scaler;
-							R->mfxOutTex = outTex;
-							R->mfxInW = t->width; R->mfxInH = t->height; R->mfxOutW = dstW; R->mfxOutH = dstH; R->mfxInFmt = inFmt;
-							logf("MetalFX spatial upscaler active: %ux%u -> %ux%u", t->width, t->height, dstW, dstH);
+						bool mfxMemOk = os_proc_available_memory() >= (256ull * 1024 * 1024);
+						if (mfxMemOk) {
+							MTLFXSpatialScalerDescriptor *desc = [MTLFXSpatialScalerDescriptor new];
+							desc.inputWidth = t->width;
+							desc.inputHeight = t->height;
+							desc.outputWidth = dstW;
+							desc.outputHeight = dstH;
+							desc.colorTextureFormat = inFmt;
+							desc.outputTextureFormat = MTLPixelFormatBGRA8Unorm;
+							desc.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
+							id<MTLFXSpatialScaler> scaler = [desc newSpatialScalerWithDevice:R->device];
+							MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:dstW height:dstH mipmapped:NO];
+							td.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | MTLTextureUsageRenderTarget;
+							td.storageMode = MTLStorageModePrivate;
+							id<MTLTexture> outTex = [R->device newTextureWithDescriptor:td];
+							if (scaler && outTex) {
+								R->mfxScaler = scaler;
+								R->mfxOutTex = outTex;
+								R->mfxInW = t->width; R->mfxInH = t->height; R->mfxOutW = dstW; R->mfxOutH = dstH; R->mfxInFmt = inFmt;
+								logf("MetalFX spatial upscaler active: %ux%u -> %ux%u", t->width, t->height, dstW, dstH);
+							} else {
+								logOnce("mfxinit", "Metal renderer: MetalFX scaler unavailable for %ux%u -> %ux%u, falling back to Sharpen", t->width, t->height, dstW, dstH);
+							}
 						} else {
-							logOnce("mfxinit", "Metal renderer: MetalFX scaler unavailable for %ux%u -> %ux%u, falling back to Sharpen", t->width, t->height, dstW, dstH);
+							logOnce("mfxmem", "Metal renderer: low headroom, falling back from MetalFX to zero-RAM Sharpen");
 						}
 					}
 					if (R->mfxScaler && R->mfxOutTex) {
@@ -2334,12 +2344,11 @@ static void loop() {
 			uint32_t head = hdr[0].load(std::memory_order_acquire);
 			if (head == tail) {
 				// nobody is producing: queries the engine may be polling must reach the GPU
-				// (at most every 2 ms: the engine issues dozens of occlusion queries per frame between short ring gaps)
 				bool waiting = !R->pendingQueries.empty();
-				if (waiting && nowMs() - R->lastCommitMs >= 2) { commit(CIdle); waiting = false; }
+				if (waiting && nowMs() - R->lastCommitMs >= 4 && !rendererBackgrounded.load(std::memory_order_relaxed)) { commit(CIdle); waiting = false; }
 				hdr[5].store(1);
 				double i0 = nowMs();
-				if (hdr[0].load() == tail) PGGraphicsWait(R->ring, tail, (waiting ? 2 : 100) * 1000000ll);
+				if (hdr[0].load() == tail) PGGraphicsWait(R->ring, tail, (waiting ? 4 : 100) * 1000000ll);
 				R->work.idle += nowMs() - i0;
 				hdr[5].store(0);
 				report();
@@ -2468,6 +2477,9 @@ static bool setup() {
 	R->dssCache[0xdeb7ull] = [R->device newDepthStencilStateWithDescriptor:always];
 	if (!R->blitPipe) { logf("Metal renderer: present pipeline failed: %s", error.localizedDescription.UTF8String); return false; }
 	frameReportsInstall(R->device);
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(true, std::memory_order_relaxed); }];
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(false, std::memory_order_relaxed); }];
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(false, std::memory_order_relaxed); }];
 	logf("Metal renderer: %s, 32-bit float filtering %s, border colours %s, BC textures %s.", R->device.name.UTF8String, R->float32Filtering ? "yes" : "no (nearest fallback)",
 	     R->borderColors ? "yes" : "no", gNativeBC ? "native" : gCompressedETC2 ? "transcoded to ETC2/EAC on the CPU" : gPackedBC1 ? "decoded on the CPU (BC1 as 16-bit)" : "decoded on the CPU");
 	return true;

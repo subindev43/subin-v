@@ -219,9 +219,9 @@ final class SettingsViewController: UITableViewController {
                     button.sizeToFit()
                     cell.accessoryView = button
                 } else if row == 4 {
-                    content.text = L10n.text("Tự hạ 40 FPS khi nóng")
-                    content.secondaryText = L10n.text("Trên màn 120 Hz ProMotion: khi nóng hoặc tụt dưới 60 FPS sẽ tự chốt 40 FPS đều nhịp như G-Sync.")
-                    cell.accessoryView = toggle(settings.autoFPSWhenHot, label: L10n.text("Tự hạ 40 FPS khi nóng")) { [weak self] in
+                    content.text = L10n.text("Tự hạ FPS khi nóng")
+                    content.secondaryText = L10n.text("Khi nóng hoặc tụt nhịp: tự chốt 40 FPS (màn 120 Hz) hoặc 30 FPS (rất nóng / màn 60 Hz / Tiết kiệm pin).")
+                    cell.accessoryView = toggle(settings.autoFPSWhenHot, label: L10n.text("Tự hạ FPS khi nóng")) { [weak self] in
                         self?.settings.autoFPSWhenHot = $0
                         self?.frameRateChanged?()
                     }

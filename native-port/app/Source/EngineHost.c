@@ -132,7 +132,9 @@ static void pg_streaming_tier_params(uint64_t *reserveMB, uint64_t *bandMB) {
     uint64_t phys = 0; size_t sz = sizeof phys;
     if (sysctlbyname("hw.memsize", &phys, &sz, NULL, 0) == 0) limit = phys >> 20;
   }
-  if (limit > 0 && limit <= 3200) {
+  if (limit > 0 && limit <= 2200) {
+    *reserveMB = 160; *bandMB = 96; // 3 GB (iPhone SE 2 / XR): tight headroom reserve so world load finishes under ~2 GB Jetsam
+  } else if (limit > 0 && limit <= 3200) {
     *reserveMB = 256; *bandMB = 192; // 4 GB tier: maximize usable budget while keeping Jetsam margin
   } else if (limit > 0 && limit <= 4600) {
     *reserveMB = 320; *bandMB = 192; // 6 GB / 4096 MB-limit tier: reduce unnecessary mid-drive evictions
@@ -228,7 +230,10 @@ u64 pg_video_memory(u64 reported){
    // Decoded BC textures hold ~4x game-counted size on iPhone GPUs; keep engine budget tight on 4 GB Jetsam devices.
    mb=PGGPUReadsBC()?textures:(PGGPUCompressedTextures()?(textures*85)/100:(textures/2));
    if(!PGGPUReadsBC()&&!PGGPUCompressedTextures()&&effectiveLimit<=4600){
-    if(effectiveLimit<=2600){
+    if(effectiveLimit<=2150){
+     if(mb<256)mb=256;
+     if(mb>320)mb=320;
+    }else if(effectiveLimit<=2600){
      if(mb<512)mb=512;
      if(mb>640)mb=640;
     }else if(effectiveLimit<=3400){
@@ -2039,6 +2044,7 @@ static void pg_crash_signal_handler(int sig, siginfo_t *info, void *ucontext) {
   raise(sig);
 }
 static void *boot(void *ignored) {
+  pthread_setname_np("gta5.main");
   struct sigaction sa;
   memset(&sa, 0, sizeof sa);
   sa.sa_sigaction = pg_crash_signal_handler;
@@ -2064,8 +2070,11 @@ static void *boot(void *ignored) {
   } else {
     int cpuCount = 0; size_t cpuSize = sizeof cpuCount;
     sysctlbyname("hw.ncpu", &cpuCount, &cpuSize, NULL, 0);
-    // Keep worker count slightly below 6-core count so asset streaming, Metal, and audio retain dedicated CPU headroom at 60 FPS.
-    nativeEngineCores = cpuCount >= 8 ? 4 : cpuCount >= 6 ? 3 : pg_engine_core_configuration(NULL);
+    uint64_t physRAM = 0; size_t physSz = sizeof physRAM;
+    sysctlbyname("hw.memsize", &physRAM, &physSz, NULL, 0);
+    bool lowMemDevice = (processLimitMB > 0 && processLimitMB <= 2200) || (physRAM > 0 && physRAM <= 3150ull * 1048576);
+    // Keep 3 GB devices (iPhone SE 2) at 2 logical cores (saves worker stack/heap & heat); 6-core 4-6 GB phones at 3 cores.
+    nativeEngineCores = lowMemDevice ? 2 : (cpuCount >= 8 ? 4 : cpuCount >= 6 ? 3 : pg_engine_core_configuration(NULL));
   }
   char coresOption[32];snprintf(coresOption,sizeof coresOption,"-numCores=%u",nativeEngineCores);
   char coresLog[96];snprintf(coresLog,sizeof coresLog,"Native engine worker configuration: %u logical cores.",nativeEngineCores);pg_log(coresLog);
@@ -2188,7 +2197,7 @@ void PGStartEngine(const char *path, const char *filesRoot, PGLogCallback callba
   pthread_attr_t attributes;
   pthread_attr_init(&attributes);
   pthread_attr_setstacksize(&attributes, 16 * 1024 * 1024);
-  pthread_attr_set_qos_class_np(&attributes, QOS_CLASS_USER_INITIATED, 0);
+  pthread_attr_set_qos_class_np(&attributes, QOS_CLASS_USER_INTERACTIVE, 0);
   pthread_t thread;
   int result = pthread_create(&thread, &attributes, boot, NULL);
   pthread_attr_destroy(&attributes);

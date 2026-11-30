@@ -47,6 +47,7 @@ u32 w2c_env_0x5F_pthread_create_js(struct w2c_env *host,u64 pthread,u64 attr,u64
   if(e){free(thread);return 6;}pthread_detach(native);return 0;
 }
 void pg_threads_main(struct w2c_env *host){mainHost=host;}
+void pg_threads_boost_hot(void){pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE,0);}
 void w2c_env_0x5Femscripten_thread_cleanup(struct w2c_env *host,u64 thread) {
   // Emscripten pthread state is released after the engine exit protocol finishes.
   // Keeping the record alive also permits a later pthread_join to read its result.

@@ -20,3 +20,4 @@ void pg_assets_configure(const char *,const char *);
 #include "NativeAssetServer.h"
 void pg_assets_prewarm(void);
 void pg_threads_main(struct w2c_env *);
+void pg_threads_boost_hot(void);
