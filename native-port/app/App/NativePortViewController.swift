@@ -70,6 +70,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var isMicTapInstalled = false
     private var audioInitialized = false
     private var isAudioInterrupted = false
+    private var audioInterruptionClock: DispatchSourceTimer?
     private var displayLink: CADisplayLink?
     private var lastControllerPoll: CFTimeInterval?
     private var lines: [String] = []
@@ -992,6 +993,23 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         }
     }
 
+    private func startInterruptionAudioClock() {
+        audioInterruptionClock?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: audioQueue)
+        timer.schedule(deadline: .now() + .milliseconds(40), repeating: .milliseconds(40), leeway: .milliseconds(10))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.isAudioInterrupted else { return }
+            PGStepAudioClock(1920)
+        }
+        audioInterruptionClock = timer
+        timer.resume()
+    }
+
+    private func stopInterruptionAudioClock() {
+        audioInterruptionClock?.cancel()
+        audioInterruptionClock = nil
+    }
+
     @objc private func handleAudioInterruption(_ notification: Notification) {
         guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
@@ -1008,6 +1026,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 if self.audioEngine.isRunning {
                     self.audioEngine.pause()
                 }
+                if self.audioInitialized {
+                    self.startInterruptionAudioClock()
+                }
             }
         case .ended:
             let optsRaw = (notification.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
@@ -1016,6 +1037,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             audioQueue.async { [weak self] in
                 guard let self else { return }
                 self.isAudioInterrupted = false
+                self.stopInterruptionAudioClock()
                 guard self.audioInitialized else { return }
                 self.recoverAudioAfterEvent(reinstallMic: MugoatVoiceIsMicEnabled())
             }
@@ -1029,6 +1051,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         audioQueue.async { [weak self] in
             guard let self else { return }
             self.isAudioInterrupted = false
+            self.stopInterruptionAudioClock()
             self.isMicTapInstalled = false
             guard self.audioInitialized else { return }
             self.setupAudioSessionAndGraph(resetExisting: true)
@@ -1040,8 +1063,10 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
 
     @objc private func handleAppDidBecomeActive() {
         audioQueue.async { [weak self] in
-            guard let self, self.audioInitialized, !self.audioEngine.isRunning else { return }
+            guard let self, self.audioInitialized else { return }
             self.isAudioInterrupted = false
+            self.stopInterruptionAudioClock()
+            guard !self.audioEngine.isRunning else { return }
             self.appendLog("[Audio] Trở lại ứng dụng khi audio đang dừng, tự động khôi phục...")
             self.recoverAudioAfterEvent(reinstallMic: MugoatVoiceIsMicEnabled())
         }

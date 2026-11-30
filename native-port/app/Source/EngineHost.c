@@ -2017,6 +2017,21 @@ void PGFillAudio(float *left, float *right, uint32_t count) {
   MugoatVoiceMixAudio(left, right, count);
 }
 
+void PGStepAudioClock(uint32_t sampleCount) {
+  uint64_t ring = atomic_load(&audioRing);
+  if (!ring || !sampleCount) return;
+  uint32_t capacity = atomic_load(&audioCapacity);
+  _Atomic uint32_t *header = pg_pointer(&env, ring, 64 + (u64)capacity * 8);
+  uint32_t read = atomic_load(header + 1), write = atomic_load(header);
+  uint32_t available = write - read;
+  uint32_t take = available < sampleCount ? available : sampleCount;
+  if (take > capacity) take = capacity;
+  if (take) {
+    atomic_store(header + 1, read + take);
+    atomic_fetch_add(header + 3, 1);
+  }
+}
+
 static char *configuredQuality[32];static unsigned configuredQualityCount;
 // The frame limiter reads the frame interval (in 60 Hz refreshes: 0 none, 1 = 60 FPS, 2 = 30 FPS)
 // from 19447080 every frame (CSystem frame limit, set from -frameLimit), so it can change in play.

@@ -111,6 +111,7 @@ void PGSetTargetingMode(int32_t mode);
 // The engine's pause menu / frontend is open.
 bool PGPauseMenuActive(void);
 void PGFillAudio(float *left, float *right, uint32_t count);
+void PGStepAudioClock(uint32_t sampleCount);
 // Health counters for the periodic log line.
 uint64_t PGMemoryBudgetQueries(void);
 uint64_t PGMemoryBudgetClamps(void);

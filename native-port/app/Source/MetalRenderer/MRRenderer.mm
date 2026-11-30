@@ -238,6 +238,10 @@ struct Renderer {
 	uint64_t statDraws = 0, statPresents = 0, statSkips = 0, statPending = 0, statCommits = 0;
 	PGFrameRateWindow fpsWindow;
 	std::atomic<double> fps{0}, lastPresent{0};
+	std::atomic<double> watchdogLastOpAt{0}, watchdogResumedAt{0};
+	std::atomic<uint64_t> watchdogSerial{1}, watchdogDraws{0}, watchdogPresents{0};
+	std::atomic<uint32_t> watchdogLastOp{0};
+	std::atomic<bool> watchdogCmdActive{false};
 	bool firstFrame = false, worldSent = false;
 	double worldSince = 0, worldClean = 0;
 	uint64_t drawsAtPresent = 0, pendingAtPresent = 0;
@@ -270,6 +274,7 @@ static id<MTLCommandBuffer> commandBuffer() {
 	if (!R->cmd) {
 		R->cmd = [R->queue commandBuffer];
 		R->drawsInCmd = 0;
+		R->watchdogCmdActive.store(R->cmd != nil, std::memory_order_relaxed);
 	}
 	return R->cmd;
 }
@@ -344,6 +349,8 @@ static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
 	[cb commit];
 	R->work.submit += nowMs() - c0;
 	R->cmd = nil;
+	R->watchdogCmdActive.store(false, std::memory_order_relaxed);
+	R->watchdogSerial.store(R->serial, std::memory_order_relaxed);
 	R->lastCommitMs = nowMs();
 	R->commits++;
 	R->commitReasons[reason]++;
@@ -683,14 +690,29 @@ static void uploadTextureInner(const uint32_t *p) {
 }
 
 // ---- buffers ------------------------------------------------------------------------------------------------------------
+static bool ensureBuffer(Buffer *b, bool zeroFill = true) {
+	if (!b || !b->bytes) return false;
+	if (b->buf) return true;
+	b->buf = [R->device newBufferWithLength:b->bytes options:MTLResourceStorageModeShared];
+	if (!b->buf) {
+		logOnce("buf-oom", "Metal renderer: failed to allocate %u-byte buffer", b->bytes);
+		return false;
+	}
+	if (zeroFill) memset(b->buf.contents, 0, b->bytes);
+	return true;
+}
+
 static void createBuffer(const uint32_t *p) {
 	auto *b = new Buffer(p[0]);
 	b->size = p[1]; b->bind = p[2]; b->misc = p[3]; b->stride = p[4];
 	if (b->bind & BIND_CB) b->shadow.assign(b->size, 0);
 	if ((b->bind & (BIND_VB | BIND_IB | BIND_SRV | BIND_UAV)) || (b->misc & 0x10)) {
 		b->bytes = std::max(4u, (b->size + 3) & ~3u);
-		b->buf = [R->device newBufferWithLength:b->bytes options:MTLResourceStorageModeShared];
-		if (b->buf) memset(b->buf.contents, 0, b->bytes);
+		// Defer pure VB/IB/SRV backing storage until first CPU write or non-VB bind; UAV/indirect buffers allocate upfront.
+		if ((b->bind & BIND_UAV) || (b->misc & 0x10)) {
+			b->buf = [R->device newBufferWithLength:b->bytes options:MTLResourceStorageModeShared];
+			if (b->buf) memset(b->buf.contents, 0, b->bytes);
+		}
 	}
 	R->objs.set(p[0], b);
 }
@@ -704,8 +726,13 @@ static void uploadBuffer(const uint32_t *p, bool noOverwrite) {
 		memcpy(b->shadow.data() + offset, data, std::min<size_t>(size, b->shadow.size() - offset));
 		b->cbFrame = UINT64_MAX; b->version++;
 	}
-	if (!b->buf || offset >= b->bytes) return;
+	if (!b->bytes || offset >= b->bytes) return;
 	size = std::min(size, b->bytes - offset);
+	bool wasNull = (b->buf == nil);
+	if (wasNull) {
+		if (!ensureBuffer(b, !(offset == 0 && size == b->bytes))) return;
+		R->pipeDirty = true;
+	}
 	if (!noOverwrite && inFlight(b->lastUse)) {
 		if (b->bind & BIND_UAV) {		// the GPU may write it: the new bytes go in order through the command buffer
 			Alloc a = frameAlloc(size, 16);
@@ -1201,7 +1228,7 @@ static Buffer *storageBuffer(int stage, const ResBinding &b, uint32_t &offset) {
 	else v = view(R->srv[stage][(b.binding - 32) & 127], OSrv);
 	if (!v || !v->isBuf) return nullptr;
 	Buffer *buf = buffer(v->res);
-	if (!buf || !buf->buf) return nullptr;
+	if (!buf || !ensureBuffer(buf)) return nullptr;
 	if (b.binding < 176) { uint32_t stride = buf->stride ? buf->stride : 4; uint64_t off = (uint64_t)v->a * stride; if (off < buf->bytes) offset = (uint32_t)(off & ~3ull); }
 	return buf;
 }
@@ -1579,7 +1606,7 @@ static void drawInner(const uint32_t *p) {
 		args->lastUse = R->serial;
 		if (kind == 4) {
 			Buffer *ib = buffer(R->ib.buf);
-			if (!ib || !ib->buf) { R->skipped++; return; }
+			if (!ib || !ensureBuffer(ib)) { R->skipped++; return; }
 			ib->lastUse = R->serial;
 			[R->pass drawIndexedPrimitives:type indexType:R->ib.fmt == 57 ? MTLIndexTypeUInt16 : MTLIndexTypeUInt32 indexBuffer:ib->buf indexBufferOffset:R->ib.offset indirectBuffer:args->buf indirectBufferOffset:p[2]];
 		} else [R->pass drawPrimitives:type indirectBuffer:args->buf indirectBufferOffset:p[2]];
@@ -1599,7 +1626,7 @@ static void drawInner(const uint32_t *p) {
 	uint32_t isz = R->ib.fmt == 57 ? 2 : 4;
 	if (indexed) {
 		ib = buffer(R->ib.buf);
-		if (!ib || !ib->buf) { R->skipped++; return; }
+		if (!ib || !ensureBuffer(ib)) { R->skipped++; return; }
 		uint64_t ibMax = ib->bytes > R->ib.offset ? (ib->bytes - R->ib.offset) / isz : 0;
 		ibMax = ibMax > start ? ibMax - start : 0;
 		if (dCount > ibMax) dCount = ibMax;
@@ -1653,10 +1680,17 @@ static void copyRegion(const uint32_t *p) {
 	if (!so || !dobj) return;
 	if (so->kind == OBuffer && dobj->kind == OBuffer) {
 		Buffer *s = (Buffer *)so, *d = (Buffer *)dobj;
-		if (!s->buf || !d->buf) return;
+		if (!s->bytes || !d->bytes) return;
 		uint32_t sOff = hasBox ? l : 0, size = hasBox ? r - l : std::min(s->size, d->size);
 		size = std::min(size, std::min(s->bytes - std::min(s->bytes, sOff), d->bytes - std::min(d->bytes, dx))) & ~3u;
 		if (!size) return;
+		if (!s->buf) {
+			if (!d->buf) return;
+			[blitEncoder() fillBuffer:d->buf range:NSMakeRange(dx, size) value:0];
+			d->lastUse = R->serial;
+			return;
+		}
+		if (!ensureBuffer(d)) return;
 		[blitEncoder() copyFromBuffer:s->buf sourceOffset:sOff toBuffer:d->buf destinationOffset:dx size:size];
 		s->lastUse = d->lastUse = R->serial;
 		return;
@@ -1846,9 +1880,14 @@ static void readback(const uint32_t *p) {
 	if (!o || addr >= R->memSize) { done(); return; }
 	if (isBuf && o->kind == OBuffer) {
 		Buffer *s = (Buffer *)o;
-		if (!s->buf) { done(); return; }
+		if (!s->bytes) { done(); return; }
 		uint32_t from = hasBox ? l : 0, n = hasBox ? r - l : std::min(size, s->size);
 		n = std::min<uint64_t>(std::min(n, s->bytes - std::min(s->bytes, from)), R->memSize - addr);
+		if (!s->buf) {
+			memset(R->mem + addr, 0, n);
+			done();
+			return;
+		}
 		Alloc a = frameAlloc((n + 3) & ~3u, 16);
 		if (!a.ptr) { done(); return; }
 		[blitEncoder() copyFromBuffer:s->buf sourceOffset:from toBuffer:a.buf destinationOffset:a.off size:(n + 3) & ~3u];
@@ -2071,6 +2110,8 @@ static void present(uint32_t texId) {
 	commit(CPresent, drawable);
 	f.lastSerial = R->serial - 1;
 	R->presents++;
+	R->watchdogPresents.store(R->presents, std::memory_order_relaxed);
+	R->watchdogDraws.store(R->draws, std::memory_order_relaxed);
 	double now = CACurrentMediaTime();
 	if (R->statPresentAt) { double gap = (now - R->statPresentAt) * 1000; if (gap > 50) R->longFrames++; if (gap > R->worstFrameMs) R->worstFrameMs = gap; }
 	R->statPresentAt = now;
@@ -2415,6 +2456,7 @@ static void loop() {
 				const uint32_t *base = (const uint32_t *)(R->mem + R->ring + tail);
 				uint32_t op = base[0], n = base[1];
 				if (op == WRAP) { tail = RING_DATA; continue; }
+				R->watchdogLastOp.store(op, std::memory_order_relaxed);
 				execute(op, base + 2, n);
 				tail += n * 4 + 8;
 				executed++;
@@ -2423,8 +2465,12 @@ static void loop() {
 					hdr[3].fetch_add(executed); executed = 0;
 					hdr[1].store(tail, std::memory_order_release);
 					PGGraphicsNotify(R->ring + 4);
+					R->watchdogLastOpAt.store(CACurrentMediaTime(), std::memory_order_relaxed);
+					R->watchdogDraws.store(R->draws, std::memory_order_relaxed);
 				}
 			}
+			R->watchdogLastOpAt.store(CACurrentMediaTime(), std::memory_order_relaxed);
+			R->watchdogDraws.store(R->draws, std::memory_order_relaxed);
 			R->busyMs += nowMs() - t0;
 			if (executed) { hdr[3].fetch_add(executed); executed = 0; }
 			hdr[1].store(tail, std::memory_order_release);
@@ -2540,8 +2586,62 @@ static bool setup() {
 	if (!R->blitPipe) { logf("Metal renderer: present pipeline failed: %s", error.localizedDescription.UTF8String); return false; }
 	frameReportsInstall(R->device);
 	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(true, std::memory_order_relaxed); }];
-	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(false, std::memory_order_relaxed); }];
-	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(false, std::memory_order_relaxed); }];
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *) {
+		rendererBackgrounded.store(false, std::memory_order_relaxed);
+		if (R) R->watchdogResumedAt.store(CACurrentMediaTime(), std::memory_order_relaxed);
+	}];
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *) {
+		rendererBackgrounded.store(false, std::memory_order_relaxed);
+		if (R) R->watchdogResumedAt.store(CACurrentMediaTime(), std::memory_order_relaxed);
+	}];
+	{
+		static dispatch_source_t watchdogTimer = nil;
+		dispatch_queue_t wq = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
+		watchdogTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, wq);
+		dispatch_source_set_timer(watchdogTimer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC);
+		__block uint64_t lastSeenPresents = 0;
+		__block int reportedStage = 0;
+		Renderer *r = R;
+		dispatch_source_set_event_handler(watchdogTimer, ^{
+			if (!r || rendererBackgrounded.load(std::memory_order_relaxed)) {
+				reportedStage = 0;
+				return;
+			}
+			uint64_t pres = r->watchdogPresents.load(std::memory_order_relaxed);
+			double lp = r->lastPresent.load(std::memory_order_relaxed);
+			if (!pres || lp <= 0.0) return;
+			if (pres != lastSeenPresents) {
+				lastSeenPresents = pres;
+				reportedStage = 0;
+				return;
+			}
+			double now = CACurrentMediaTime();
+			double resumed = r->watchdogResumedAt.load(std::memory_order_relaxed);
+			double stall = now - std::max(lp, resumed);
+			int stage = stall >= 60.0 ? 2 : (stall >= 10.0 ? 1 : 0);
+			if (stage <= reportedStage) return;
+			reportedStage = stage;
+			double lastOpAt = r->watchdogLastOpAt.load(std::memory_order_relaxed);
+			double opAge = lastOpAt > 0.0 ? std::max(0.0, now - lastOpAt) : -1.0;
+			uint64_t serial = r->watchdogSerial.load(std::memory_order_relaxed);
+			uint64_t done = r->completed.load(std::memory_order_relaxed);
+			uint64_t inFlight = serial > done ? (serial - done) : 0;
+			uint32_t pipesPend = r->pipesPending.load(std::memory_order_relaxed);
+			uint32_t lastOp = r->watchdogLastOp.load(std::memory_order_relaxed);
+			uint64_t draws = r->watchdogDraws.load(std::memory_order_relaxed);
+			bool cmdActive = r->watchdogCmdActive.load(std::memory_order_relaxed);
+			double metalMB = r->device ? (double)r->device.currentAllocatedSize / 1048576.0 : 0.0;
+#if TARGET_OS_SIMULATOR
+			double headroomMB = 0.0;
+#else
+			double headroomMB = (double)os_proc_available_memory() / 1048576.0;
+#endif
+			logf("[Watchdog] Metal present stalled %.1fs (stage %d): lastOp=%u (age %.1fs) · draws=%llu presents=%llu · inflight=%llu pipesPending=%u cmdActive=%d · metal=%.0f MB headroom=%.0f MB",
+			     stall, stage, lastOp, opAge, (unsigned long long)draws, (unsigned long long)pres,
+			     (unsigned long long)inFlight, pipesPend, cmdActive ? 1 : 0, metalMB, headroomMB);
+		});
+		dispatch_resume(watchdogTimer);
+	}
 	logf("Metal renderer: %s, 32-bit float filtering %s, border colours %s, BC textures %s.", R->device.name.UTF8String, R->float32Filtering ? "yes" : "no (nearest fallback)",
 	     R->borderColors ? "yes" : "no", gNativeBC ? "native" : gCompressedETC2 ? "transcoded to ETC2/EAC on the CPU" : gPackedBC1 ? "decoded on the CPU (BC1 as 16-bit)" : "decoded on the CPU");
 	return true;
