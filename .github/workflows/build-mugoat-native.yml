@@ -1,7 +1,18 @@
 name: Build Mugoat Native IPA
 on:
   workflow_dispatch:
+    inputs:
+      include_preview:
+        description: 'Chạy thêm job chụp ảnh UIKit Simulator (Preview)'
+        required: false
+        default: false
+        type: boolean
   workflow_call:
+    inputs:
+      include_preview:
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 concurrency:
@@ -9,6 +20,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   interface-preview:
+    needs: build
+    if: ${{ inputs.include_preview == true }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:

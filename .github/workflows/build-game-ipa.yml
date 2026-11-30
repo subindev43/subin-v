@@ -1,9 +1,17 @@
 name: Build Mugoat Single IPA
 on:
   workflow_dispatch:
+    inputs:
+      include_preview:
+        description: 'Chạy thêm job chụp ảnh UIKit Simulator (Preview)'
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
   mugoat:
     uses: ./.github/workflows/build-mugoat-native.yml
+    with:
+      include_preview: ${{ inputs.include_preview == true }}
     secrets: inherit
