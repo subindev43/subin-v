@@ -263,7 +263,9 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 rejected.append(url.lastPathComponent)
                 continue
             }
-            if ext == "oiv" {
+            if ext == "7z" {
+                rejected.append("\(url.lastPathComponent): Định dạng .7z chưa được hỗ trợ giải nén trên iOS, hãy đổi sang .zip hoặc .rar")
+            } else if ext == "oiv" {
                 do {
                     let report = try OIVInstaller.install(archiveURL: url, into: destDir)
                     extractedCount += report.totalInstalled

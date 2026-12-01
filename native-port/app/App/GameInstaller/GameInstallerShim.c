@@ -36,13 +36,9 @@ gi_reader *gi_reader_open(gi_read_fn read, void *context) {
     struct archive *a = reader->archive;
     archive_read_support_filter_none(a);
     archive_read_support_filter_gzip(a);
-    archive_read_support_filter_bzip2(a);
-    archive_read_support_filter_xz(a);
-    archive_read_support_filter_lzma(a);
     archive_read_support_format_zip_streamable(a);
     archive_read_support_format_rar(a);
     archive_read_support_format_rar5(a);
-    archive_read_support_format_7zip(a);
     archive_read_support_format_tar(a);
     // No seek callback: libarchive reads strictly front to back, which is what lets
     // the caller delete or punch out bytes it has already handed over.

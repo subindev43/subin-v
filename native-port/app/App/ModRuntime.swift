@@ -132,7 +132,7 @@ enum ModRuntime {
 
     /// Builds a manifest overlay. Original game files and their sizes remain untouched.
     static func prepare(baseManifest: URL, mods: URL, runtime: URL, dlcList: Data) throws -> (URL, Catalog) {
-        var catalog = catalog(mods)
+        var catalog = Self.catalog(mods)
         guard var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: baseManifest)) as? [String: Any],
               var files = manifest["files"] as? [[Any]] else { throw ModError("Manifest gốc không hợp lệ.") }
         var indexByLowerPath = manifestLookup(files).byLowerPath
