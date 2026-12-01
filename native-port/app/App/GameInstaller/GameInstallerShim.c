@@ -36,9 +36,13 @@ gi_reader *gi_reader_open(gi_read_fn read, void *context) {
     struct archive *a = reader->archive;
     archive_read_support_filter_none(a);
     archive_read_support_filter_gzip(a);
+    archive_read_support_filter_bzip2(a);
+    archive_read_support_filter_xz(a);
+    archive_read_support_filter_lzma(a);
     archive_read_support_format_zip_streamable(a);
     archive_read_support_format_rar(a);
     archive_read_support_format_rar5(a);
+    archive_read_support_format_7zip(a);
     archive_read_support_format_tar(a);
     // No seek callback: libarchive reads strictly front to back, which is what lets
     // the caller delete or punch out bytes it has already handed over.
@@ -141,6 +145,43 @@ static long gi_extract_read_cb(void *context, const void **buffer) {
     return (long)n;
 }
 
+static int gi_sanitize_archive_relpath(const char *raw, char *out, size_t out_cap) {
+    if (!raw || !out || out_cap < 2) return 0;
+    char norm[1024];
+    size_t n = 0;
+    for (size_t i = 0; raw[i] && n + 1 < sizeof(norm); i++) {
+        char c = raw[i] == '\\' ? '/' : raw[i];
+        if (c == '/' && n > 0 && norm[n - 1] == '/') continue;
+        norm[n++] = c;
+    }
+    norm[n] = '\0';
+    const char *p = norm;
+    while (*p == '/') p++;
+    while (p[0] == '.' && p[1] == '/') p += 2;
+    while (*p == '/') p++;
+    if (!*p) return 0;
+    // Skip macOS metadata / AppleDouble / dot-segments / traversal
+    if (strncmp(p, "__MACOSX/", 9) == 0 || strcmp(p, "__MACOSX") == 0) return 0;
+    size_t len = strlen(p);
+    while (len > 0 && p[len - 1] == '/') len--;
+    if (!len || len >= out_cap) return 0;
+    memcpy(out, p, len);
+    out[len] = '\0';
+    // Check path segments for traversal or hidden metadata files (._* or .DS_Store)
+    const char *seg = out;
+    while (*seg) {
+        const char *slash = strchr(seg, '/');
+        size_t slen = slash ? (size_t)(slash - seg) : strlen(seg);
+        if (slen == 0 || (slen == 1 && seg[0] == '.') || (slen == 2 && seg[0] == '.' && seg[1] == '.') ||
+            (slen >= 2 && seg[0] == '.' && seg[1] == '_') || (seg[0] == '.')) {
+            return 0;
+        }
+        if (!slash) break;
+        seg = slash + 1;
+    }
+    return 1;
+}
+
 int gi_extract_archive(const char *archive_path, const char *dest_dir) {
     if (!archive_path || !dest_dir) return -1;
     FILE *fp = fopen(archive_path, "rb");
@@ -157,15 +198,19 @@ int gi_extract_archive(const char *archive_path, const char *dest_dir) {
 
     int files_extracted = 0;
     gi_entry_info info;
-    while (gi_reader_next(reader, &info) == GI_OK) {
-        if (!info.path || !*info.path) continue;
-        if (strstr(info.path, "__MACOSX/") || strstr(info.path, "/.") || info.path[0] == '.') {
+    int status;
+    while ((status = gi_reader_next(reader, &info)) == GI_OK || status == GI_WARN) {
+        char rel[1024];
+        if (!gi_sanitize_archive_relpath(info.path, rel, sizeof(rel))) {
             gi_reader_skip(reader);
             continue;
         }
 
         char full_dest[1024];
-        snprintf(full_dest, sizeof(full_dest), "%s/%s", dest_dir, info.path);
+        if (snprintf(full_dest, sizeof(full_dest), "%s/%s", dest_dir, rel) >= (int)sizeof(full_dest)) {
+            gi_reader_skip(reader);
+            continue;
+        }
 
         if (info.kind == GI_ENTRY_DIRECTORY) {
             char tmp[1024];

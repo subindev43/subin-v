@@ -4,21 +4,29 @@ enum ModRuntime {
     struct Catalog {
         var packs: [ModPack] = []
         var problems: [String] = []
+        var looseCount: Int = 0
         var models: [String] { packs.flatMap(\.models).sorted() }
         /// Spawnable vehicle model names (vehicles.meta), for the spawner lists.
         var vehicleModels: [String] { packs.flatMap(\.vehicleModels).sorted() }
     }
     static func catalog(_ directory: URL) -> Catalog {
-        var result = Catalog(), names = Set<String>(), models = Set<String>()
+        var result = Catalog(), names = Set<String>(), vehicleModels = Set<String>()
         let files = ModFiles.scan(directory).filter { $0.isEnabled && $0.url.pathExtension.lowercased() == "rpf" }.sorted { $0.name < $1.name }
         for file in files {
             do {
                 let pack = try ModPack(url: file.url)
-                guard names.insert(pack.name).inserted else { throw ModError("Trùng gói DLC \(pack.name). Chỉ bật một phiên bản của gói này.") }
-                guard models.isDisjoint(with: pack.models) else { throw ModError("Trùng tên xe giữa các mod: \(pack.models.joined(separator: ", ")).") }
-                models.formUnion(pack.models); result.packs.append(pack)
+                guard names.insert(pack.name).inserted else {
+                    result.problems.append(file.name + ": Trùng gói DLC \(pack.name). Chỉ bật một phiên bản của gói này.")
+                    continue
+                }
+                let dupVehicles = vehicleModels.intersection(pack.vehicleModels)
+                if !dupVehicles.isEmpty {
+                    result.problems.append(file.name + ": Cảnh báo trùng model xe (\(dupVehicles.sorted().joined(separator: ", "))) — vẫn nạp gói.")
+                }
+                vehicleModels.formUnion(pack.vehicleModels)
+                result.packs.append(pack)
             } catch let error as ModError {
-                if file.url.lastPathComponent.lowercased() == "dlc.rpf" || error.message.contains("Enhanced") || error.message.contains("Trùng") {
+                if file.url.lastPathComponent.lowercased() == "dlc.rpf" || error.message.contains("Enhanced") || error.message.contains("mã hóa") || error.message.contains("Trùng") {
                     result.problems.append(file.name + ": " + error.localizedDescription)
                 }
             } catch {
@@ -28,6 +36,75 @@ enum ModRuntime {
             }
         }
         return result
+    }
+
+    private static func manifestLookup(_ files: [[Any]]) -> (byLowerPath: [String: Int], uniqueBasename: [String: String]) {
+        var byLowerPath: [String: Int] = [:]
+        var basenamePaths: [String: [String]] = [:]
+        byLowerPath.reserveCapacity(files.count)
+        for (idx, entry) in files.enumerated() {
+            guard let path = entry.first as? String else { continue }
+            let lower = path.lowercased()
+            byLowerPath[lower] = idx
+            let base = (lower as NSString).lastPathComponent
+            if !base.isEmpty { basenamePaths[base, default: []].append(path) }
+        }
+        var uniqueBasename: [String: String] = [:]
+        for (base, list) in basenamePaths where list.count == 1 {
+            // Never match generic DLC metadata names by basename alone.
+            if base != "dlc.rpf" && base != "setup2.xml" && base != "content.xml" {
+                uniqueBasename[base] = list[0]
+            }
+        }
+        return (byLowerPath, uniqueBasename)
+    }
+
+    private static func resolveLooseOverrides(mods: URL, files: [[Any]], excluding packURLs: Set<URL>) -> [(targetPath: String, fileURL: URL)] {
+        let lookup = manifestLookup(files)
+        var resolved: [(String, URL)] = []
+        var seenTargets = Set<String>()
+        for entry in ModFiles.scan(mods) where entry.isEnabled {
+            if packURLs.contains(entry.url.standardizedFileURL) { continue }
+            let lower = entry.name.lowercased()
+            var targetLower: String?
+            if lookup.byLowerPath[lower] != nil {
+                targetLower = lower
+            } else {
+                // Strip leading wrapper folder(s), e.g. mods/MyMod/common/data/handling.meta -> common/data/handling.meta.
+                let parts = lower.split(separator: "/")
+                if parts.count > 1 {
+                    for dropCount in 1..<parts.count {
+                        let candidate = parts.dropFirst(dropCount).joined(separator: "/")
+                        if lookup.byLowerPath[candidate] != nil {
+                            targetLower = candidate
+                            break
+                        }
+                    }
+                }
+                // Match unique manifest filenames placed flat under mods/, e.g. mods/handling.meta or mods/vehicles.rpf.
+                if targetLower == nil, let base = parts.last.map(String.init), let unique = lookup.uniqueBasename[base] {
+                    targetLower = unique.lowercased()
+                }
+            }
+            guard let matchedLower = targetLower,
+                  let idx = lookup.byLowerPath[matchedLower],
+                  let exactPath = files[idx].first as? String,
+                  seenTargets.insert(matchedLower).inserted else { continue }
+            resolved.append((exactPath, entry.url))
+        }
+        return resolved
+    }
+
+    static func previewCounts(baseManifest: URL, mods: URL) -> (packs: Int, loose: Int) {
+        let cat = catalog(mods)
+        let packURLs = Set(cat.packs.map { $0.url.standardizedFileURL })
+        guard let data = try? Data(contentsOf: baseManifest),
+              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let files = manifest["files"] as? [[Any]] else {
+            return (cat.packs.count, 0)
+        }
+        let loose = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs)
+        return (cat.packs.count, loose.count)
     }
 
     /// Builds baseline dlcList.xml matching the exact x64/dlcPacks present in baseManifest.
@@ -55,21 +132,13 @@ enum ModRuntime {
 
     /// Builds a manifest overlay. Original game files and their sizes remain untouched.
     static func prepare(baseManifest: URL, mods: URL, runtime: URL, dlcList: Data) throws -> (URL, Catalog) {
-        let catalog = catalog(mods)
-        if !catalog.problems.isEmpty { throw ModError(catalog.problems.joined(separator: "\n")) }
+        var catalog = catalog(mods)
         guard var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: baseManifest)) as? [String: Any],
               var files = manifest["files"] as? [[Any]] else { throw ModError("Manifest gốc không hợp lệ.") }
-        var indexByLowerPath: [String: Int] = [:]
-        indexByLowerPath.reserveCapacity(files.count)
-        for (idx, entry) in files.enumerated() {
-            if let path = entry.first as? String { indexByLowerPath[path.lowercased()] = idx }
-        }
-        // Loose replacement files placed under mods/ matching exact relative manifest paths (e.g. mods/common/data/handling.meta).
-        let looseOverrides: [(String, URL)] = ModFiles.scan(mods).compactMap { entry in
-            guard entry.isEnabled else { return nil }
-            let lower = entry.name.lowercased()
-            return indexByLowerPath[lower] != nil ? (entry.name, entry.url) : nil
-        }
+        var indexByLowerPath = manifestLookup(files).byLowerPath
+        let packURLs = Set(catalog.packs.map { $0.url.standardizedFileURL })
+        let looseOverrides = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs)
+        catalog.looseCount = looseOverrides.count
         guard !catalog.packs.isEmpty || !looseOverrides.isEmpty else { return (baseManifest, catalog) }
         try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
         var overrides: [String: String] = [:]
@@ -90,11 +159,11 @@ enum ModRuntime {
         if !catalog.packs.isEmpty {
             guard var xml = String(data: dlcList, encoding: .utf8),
                   xml.range(of: "</Paths>", options: .caseInsensitive) != nil else { throw ModError("Thiếu danh sách DLC gốc hợp lệ.") }
+            if xml.hasPrefix("\u{FEFF}") { xml.removeFirst() }
             for pack in catalog.packs {
                 let prefix = "x64/dlcPacks/" + pack.name + "/"
                 try add(prefix + "dlc.rpf", file: pack.url)
-                for name in ["setup2.xml", "content.xml"] {
-                    guard let entry = pack.archive.entries.first(where: { $0.path == name }) else { throw ModError("DLC thiếu \(name)") }
+                for (name, entry) in [("setup2.xml", pack.setup2Entry), ("content.xml", pack.contentEntry)] {
                     let target = runtime.appendingPathComponent(pack.name + "-" + name)
                     try pack.archive.metadata(entry).write(to: target, options: .atomic)
                     try add(prefix + name, file: target)

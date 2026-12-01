@@ -700,7 +700,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 )
                 effectiveManifest = overlayManifestURL.path
                 if overlayManifestURL != baseManifestURL {
-                    appendLog("ModRuntime: Đã nạp \(catalog.packs.count) gói DLC mod (\(catalog.vehicleModels.count) xe: \(catalog.vehicleModels.joined(separator: ", "))).")
+                    appendLog("ModRuntime: Đã nạp \(catalog.packs.count) gói DLC mod, \(catalog.looseCount) tệp thay thế (\(catalog.vehicleModels.count) xe: \(catalog.vehicleModels.joined(separator: ", "))).")
                 }
                 if !catalog.problems.isEmpty {
                     appendLog("ModRuntime Lưu ý: " + catalog.problems.joined(separator: " | "))

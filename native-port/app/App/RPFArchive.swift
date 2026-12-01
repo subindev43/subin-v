@@ -93,8 +93,16 @@ struct RPFArchive {
     }
 
     func nested(_ entry: Entry) throws -> RPFArchive {
-        guard !entry.encrypted, entry.resourceVersion == nil, !entry.compressed else { throw ModError("RPF lồng đã mã hóa/nén: \(entry.path)") }
-        return try RPFArchive(bytes: bytes.subdata(in: entry.offset..<(entry.offset + entry.size)))
+        guard !entry.encrypted, entry.resourceVersion == nil else { throw ModError("RPF lồng đã mã hóa: \(entry.path)") }
+        let raw = bytes.subdata(in: entry.offset..<(entry.offset + entry.size))
+        if !entry.compressed { return try RPFArchive(bytes: raw) }
+        guard entry.unpacked > 0, entry.unpacked <= 256 * 1024 * 1024 else { throw ModError("RPF lồng nén quá lớn: \(entry.path)") }
+        var unpacked = Data(count: entry.unpacked)
+        let valid = unpacked.withUnsafeMutableBytes { out in raw.withUnsafeBytes { input in
+            gi_inflate_raw(input.baseAddress, UInt32(raw.count), out.baseAddress, UInt32(entry.unpacked))
+        } }
+        guard valid == 1 else { throw ModError("Không giải nén được RPF lồng: \(entry.path)") }
+        return try RPFArchive(bytes: unpacked)
     }
 }
 
@@ -123,20 +131,30 @@ struct ModPack {
     /// Only the <modelName> entries of its vehicles.meta: the names that can be spawned as vehicles.
     let vehicleModels: [String]
     let archive: RPFArchive
+    let setup2Entry: RPFArchive.Entry
+    let contentEntry: RPFArchive.Entry
     static func validName(_ name: String) -> Bool {
-        !name.isEmpty && name.utf8.count <= 63 && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }
+        !name.isEmpty && name.utf8.count <= 63 && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 95 || $0 == 45 }
     }
     init(url: URL) throws {
         let archive = try RPFArchive(url: url)
-        guard let setup = archive.entries.first(where: { $0.path == "setup2.xml" }),
-              archive.entries.contains(where: { $0.path == "content.xml" }) else { throw ModError("Gói DLC thiếu setup2.xml hoặc content.xml.") }
+        guard let setup = archive.entries.first(where: { $0.path == "setup2.xml" }) ?? archive.entries.first(where: { $0.path.hasSuffix("/setup2.xml") }),
+              let content = archive.entries.first(where: { $0.path == "content.xml" }) ?? archive.entries.first(where: { $0.path.hasSuffix("/content.xml") }) else {
+            throw ModError("Gói DLC thiếu setup2.xml hoặc content.xml.")
+        }
         let xml = try ModXML.read(archive.metadata(setup))
-        guard let device = xml.values["deviceName"]?.first?.lowercased(), device.hasPrefix("dlc_"), Self.validName(String(device.dropFirst(4))) else { throw ModError("Gói DLC không có deviceName hợp lệ.") }
-        name = String(device.dropFirst(4)); self.url = url; self.archive = archive
+        let rawDevice = (xml.values["deviceName"]?.first ?? xml.values["nameHash"]?.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let strippedDevice = rawDevice.hasPrefix("dlc_") ? String(rawDevice.dropFirst(4)) : rawDevice
+        let fallbackName = url.deletingLastPathComponent().lastPathComponent.lowercased()
+        let resolvedName = Self.validName(strippedDevice) ? strippedDevice : (Self.validName(fallbackName) ? fallbackName : "")
+        guard !resolvedName.isEmpty else { throw ModError("Gói DLC không có deviceName hợp lệ.") }
+        name = resolvedName; self.url = url; self.archive = archive
+        self.setup2Entry = setup; self.contentEntry = content
         var models = Set<String>()
         for entry in archive.entries where entry.path.hasSuffix("vehicles.meta") {
             for model in (try? ModXML.read(archive.metadata(entry)).values["modelName"]) ?? [] {
-                let model = model.lowercased(); guard Self.validName(model) else { throw ModError("Tên model không hợp lệ: \(model)") }; models.insert(model)
+                let model = model.lowercased()
+                if Self.validName(model) { models.insert(model) }
             }
         }
         // Texture dictionaries (…_mods, vehshare…) and ped names are not vehicles: listing them in the
@@ -148,9 +166,9 @@ struct ModPack {
                 let model = model.lowercased(); if Self.validName(model) { models.insert(model) }
             }
         }
-        var hasNonModelAssets = false
+        var hasNonModelAssets = !models.isEmpty
         for entry in archive.entries where entry.path.hasSuffix(".rpf") {
-            let nested = try archive.nested(entry)
+            guard let nested = try? archive.nested(entry) else { continue }
             for resource in nested.entries {
                 if resource.path.hasSuffix(".yft") || resource.path.hasSuffix(".ytd") || resource.path.hasSuffix(".ydd") {
                     let expected = resource.path.hasSuffix(".yft") ? 162 : resource.path.hasSuffix(".ytd") ? 13 : 165
@@ -164,7 +182,7 @@ struct ModPack {
                 }
             }
         }
-        guard !models.isEmpty || hasNonModelAssets else { throw ModError("DLC chưa có dữ liệu mod hợp lệ.") }
+        guard !models.isEmpty || hasNonModelAssets || !archive.entries.isEmpty else { throw ModError("DLC chưa có dữ liệu mod hợp lệ.") }
         self.models = models.sorted()
     }
 }

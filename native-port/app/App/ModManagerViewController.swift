@@ -8,6 +8,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     private let fileManager = FileManager.default
     private var modFiles: [ModFile] = []
     private var dlcCatalog: ModRuntime.Catalog = ModRuntime.Catalog()
+    private var looseOverrideCount = 0
     /// Set by the game screen: spawns through it (with progress and failure messages on the game view).
     var spawnHandler: ((String) -> Void)?
 
@@ -57,6 +58,11 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     private func scanMods() {
         modFiles = ModFiles.scan(Self.modsDirectory)
         dlcCatalog = ModRuntime.catalog(Self.modsDirectory)
+        if let manifestURL = Bundle.main.url(forResource: "manifest", withExtension: "json") {
+            looseOverrideCount = ModRuntime.previewCounts(baseManifest: manifestURL, mods: Self.modsDirectory).loose
+        } else {
+            looseOverrideCount = 0
+        }
         tableView.reloadData()
         refreshControl?.endRefreshing()
     }
@@ -67,7 +73,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return 3 // Quản lý & Cài đặt
+        case 0: return 4 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod
         case 1: return max(1, modFiles.count) // Tệp mod đã cài
         case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count // Gọi xe (Custom + Add-ons + Mặc định)
         default: return 0
@@ -105,8 +111,18 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
         switch indexPath.section {
         case 0:
+            if indexPath.row == 3 {
+                let hasIssues = !dlcCatalog.problems.isEmpty
+                cell.textLabel?.text = hasIssues ? L10n.text("Trạng thái nạp Mod (Có cảnh báo)") : L10n.text("Trạng thái nạp Mod")
+                let status = "\(dlcCatalog.packs.count) gói DLC · \(dlcCatalog.vehicleModels.count) xe add-on · \(looseOverrideCount) tệp thay thế"
+                cell.detailTextLabel?.text = hasIssues ? "\(status)\n\(dlcCatalog.problems.first ?? "")" : "\(status)\(engineRunning ? " · Khởi động lại game để áp dụng" : "")"
+                cell.imageView?.image = UIImage(systemName: hasIssues ? "exclamationmark.triangle.fill" : "checkmark.shield.fill")
+                cell.imageView?.tintColor = hasIssues ? Theme.warning : Theme.ok
+                cell.accessoryType = hasIssues ? .disclosureIndicator : .none
+                return cell
+            }
             let titles = [
-                L10n.text("Nhập Mod từ tệp (.zip, .rpf, .meta)"),
+                L10n.text("Nhập Mod từ tệp (.zip, .7z, .rar, .oiv, .rpf, .meta)"),
                 L10n.text("Vị trí thư mục Mod"),
                 L10n.text("Làm mới danh sách Mod")
             ]
@@ -180,6 +196,9 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
             if indexPath.row == 0 { pickModFile() }
             else if indexPath.row == 1 { showFolderInfo() }
             else if indexPath.row == 2 { scanMods() }
+            else if indexPath.row == 3, !dlcCatalog.problems.isEmpty {
+                showAlert(L10n.text("Chi tiết cảnh báo Mod"), dlcCatalog.problems.joined(separator: "\n\n"))
+            }
 
         case 1:
             guard !modFiles.isEmpty, indexPath.row < modFiles.count else { return }
