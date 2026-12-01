@@ -3,7 +3,7 @@ import UIKit
 /// Rose Noir (Pink · Violet · Obsidian) design system for SUBIN-V: deep obsidian-plum glass,
 /// neon rose-pink and royal violet accents, GTA artwork cards, and 120 Hz smooth springs.
 enum Theme {
-    /// The app's version as players should quote it in reports, e.g. "v2.1.2 (212)".
+    /// The app's version as players should quote it in reports, e.g. "v2.1.3 (213)".
     static let appVersion: String = {
         let info = Bundle.main.infoDictionary
         return "v\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"

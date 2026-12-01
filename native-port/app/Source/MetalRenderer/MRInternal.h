@@ -77,6 +77,7 @@ struct Texture : Object {
 	uint32_t dxgi = 0, bind = 0, dim = 2, width = 1, height = 1, depthOrLayers = 1, mips = 1, samples = 1;
 	bool isDepth = false, hasStencil = false, shared = false, floatNoFilter = false;
 	bool alphaView = false;		// A8 render target: stored as R8, sampled through a (0,0,0,R) swizzled view
+	bool canViewFormat = false;	// texture allows MTLTextureUsagePixelFormatView casts
 	int bcKind = 0;			// 1..7: block-compressed source (decoded/transcoded on CPU unless bcNative)
 	bool bcNative = false;		// stored as a Metal BC format: uploads, copies and readbacks use the blocks as they are
 	bool bcETC2 = false;		// transcoded on the CPU to ETC2/EAC blocks (1:1 size with BC on Apple GPUs)
@@ -87,15 +88,19 @@ struct Texture : Object {
 	std::unordered_map<uint64_t, std::vector<uint8_t>> compressedShadow;		// "mip:layer" -> original blocks, for CPU readbacks
 	Texture *depthProxy = nullptr;		// r32float copy of a depth texture, for shaders that read it as float (if needed)
 	bool proxyDirty = true;
+	uint64_t proxyMask = ~0ull;
 	uint64_t gen = 0;
 	~Texture() override;
 };
+
+struct StripCacheEntry { uint64_t key = 0, version = 0; std::vector<uint16_t> indices; };
 
 struct Buffer : Object {
 	Buffer(uint32_t i) : Object(OBuffer, i) {}
 	id<MTLBuffer> buf = nil;		// GPU storage (vertex/index/storage/indirect)
 	uint32_t size = 0, bind = 0, misc = 0, stride = 0, bytes = 0;
 	uint64_t lastUse = 0;
+	std::vector<StripCacheEntry> stripCache;
 	// constant buffer: CPU shadow, materialised into the frame ring on first bind after a change
 	std::vector<uint8_t> shadow;
 	uint64_t cbFrame = UINT64_MAX;

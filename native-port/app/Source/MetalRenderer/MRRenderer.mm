@@ -202,6 +202,10 @@ struct Renderer {
 	std::atomic<uint32_t> pipesPending{0};
 	uint32_t pipesMade = 0;
 	std::mutex pipeLock;
+	id pipeArchive = nil;
+	NSString *pipeArchivePath = nil;
+	dispatch_queue_t pipeArchiveQueue = nil;
+	std::atomic<uint32_t> pipeArchiveAdded{0};
 
 	// queries
 	id<MTLBuffer> visibility;
@@ -492,16 +496,23 @@ static void createTexture(const uint32_t *p) {
 	MTLTextureUsage usage = MTLTextureUsageShaderRead;
 	if (bind & (BIND_RT | BIND_DS)) usage |= MTLTextureUsageRenderTarget;
 	if (bind & BIND_UAV) usage |= MTLTextureUsageShaderWrite | MTLTextureUsageRenderTarget;
-	if (m.alt != MTLPixelFormatInvalid || t->hasStencil) usage |= MTLTextureUsagePixelFormatView;
+	// Preserve Apple GPU lossless framebuffer/render-target compression by avoiding PixelFormatView
+	// on non-typeless linear render targets (only typeless 27/90, explicit sRGB, stencil, or non-RT textures need format casts).
+	bool needsFormatView = t->hasStencil || (m.alt != MTLPixelFormatInvalid && (!(bind & BIND_RT) || m.srgb || dxgi == 27 || dxgi == 90));
+	if (needsFormatView) usage |= MTLTextureUsagePixelFormatView;
 	desc.usage = usage;
 	bool gpuWritten = (bind & (BIND_RT | BIND_DS | BIND_UAV)) || samples > 1 || t->isDepth;
 	t->shared = !gpuWritten;
 	desc.storageMode = t->shared ? MTLStorageModeShared : MTLStorageModePrivate;
+	if (!t->shared && (usage & MTLTextureUsageRenderTarget) && !(usage & (MTLTextureUsageShaderWrite | MTLTextureUsagePixelFormatView))) {
+		desc.allowGPUOptimizedContents = YES;
+	}
 	// A8 is stored as R8 and read as (0,0,0,R). Metal forbids swizzles on render targets, so those get
 	// the swizzle on the views shaders sample instead.
 	if (m.a8 && !(usage & (MTLTextureUsageRenderTarget | MTLTextureUsageShaderWrite)))
 		desc.swizzle = MTLTextureSwizzleChannelsMake(MTLTextureSwizzleZero, MTLTextureSwizzleZero, MTLTextureSwizzleZero, MTLTextureSwizzleRed);
 	else if (m.a8) { t->alphaView = true; desc.usage |= MTLTextureUsagePixelFormatView; }
+	t->canViewFormat = (desc.usage & MTLTextureUsagePixelFormatView) != 0;
 	t->tex = [R->device newTextureWithDescriptor:desc];
 #if MR_TRACE
 	if (m.a8 && (bind & (BIND_RT | BIND_UAV))) logOnce("a8rt" + std::to_string(w) + "x" + std::to_string(h), "Metal renderer [trace]: A8 render target %u %ux%u bind %#x", id, w, h, bind);
@@ -740,6 +751,8 @@ static void uploadBuffer(const uint32_t *p, bool noOverwrite) {
 			memcpy(a.ptr, data, size);
 			[blitEncoder() copyFromBuffer:a.buf sourceOffset:a.off toBuffer:b->buf destinationOffset:offset size:size & ~3u];
 			b->lastUse = R->serial;
+			if (!b->stripCache.empty()) b->stripCache.clear();
+			b->version++;
 			return;
 		}
 		// renamed: draws already recorded keep reading the old storage (D3D's discard semantics)
@@ -750,6 +763,8 @@ static void uploadBuffer(const uint32_t *p, bool noOverwrite) {
 		b->lastUse = 0;
 	}
 	memcpy((uint8_t *)b->buf.contents + offset, data, size);
+	if (!b->stripCache.empty()) b->stripCache.clear();
+	b->version++;
 }
 
 // A constant buffer's current contents at a GPU address valid for this frame, with at least `need` bytes readable.
@@ -784,7 +799,7 @@ static id<MTLTexture> srvTexture(View *v, Texture *t, const ResBinding &b) {
 	MTLTextureType type = viewType(b.dim, ms);
 	MTLPixelFormat fmt = t->format;
 	if (t->isDepth && b.sample == SUint) fmt = MTLPixelFormatX32_Stencil8;
-	else if (!t->isDepth) fmt = viewFormat(v->fmt, t->format);
+	else if (!t->isDepth && t->canViewFormat) fmt = viewFormat(v->fmt, t->format);
 	if (t->bcKind && v->fmt && v->fmt != t->dxgi && getenv("PG_TRACE_BC_FORMATS")) logOnce("bcview" + std::to_string(t->dxgi) + "-" + std::to_string(v->fmt), "Metal renderer [trace]: BC texture DXGI %u viewed as DXGI %u", t->dxgi, v->fmt);
 	uint32_t mips = t->samples > 1 ? 1 : t->mips;
 	uint32_t base = std::min(v->a, mips - 1);
@@ -841,6 +856,7 @@ static id<MTLTexture> uavTexture(View *u, Texture *t, const ResBinding &b) {
 	return out;
 }
 static id<MTLTexture> attachmentTexture(Texture *t, uint32_t dxgi) {
+	if (!t->canViewFormat) return t->tex;
 	MTLPixelFormat fmt = viewFormat(dxgi, t->format);
 	if (fmt == t->format) return t->tex;
 	uint64_t key = fnv(0xa77ac4ull, fmt);
@@ -1098,6 +1114,13 @@ static Pipe *getPipeline(Shader *vs, Shader *ps, Layout *lay) {
 	d.alphaToCoverageEnabled = bw && bw[0] && psi && std::find(psi->outputs.begin(), psi->outputs.end(), 0u) != psi->outputs.end();
 	d.inputPrimitiveTopology = topologyClass(R->topo);
 	if (R->topo == 1) logOnce("points", "Metal renderer: point-list draws (%s): shaders do not write a point size", pipe->label.c_str());
+	MTLRenderPipelineDescriptor *archiveDesc = nil;
+	if (@available(iOS 14.0, *)) {
+		if (R->pipeArchive) {
+			d.binaryArchives = @[(id<MTLBinaryArchive>)R->pipeArchive];
+			archiveDesc = [d copy];
+		}
+	}
 	R->pipesPending++; R->pipesMade++;
 	Renderer *r = R;
 	std::string label = pipe->label;
@@ -1107,6 +1130,20 @@ static Pipe *getPipeline(Shader *vs, Shader *ps, Layout *lay) {
 		pipe->state = s;
 		pipe->ready.store(true, std::memory_order_release);
 		r->pipesPending--;
+		if (@available(iOS 14.0, *)) {
+			if (s && archiveDesc && r->pipeArchive && r->pipeArchiveQueue) {
+				dispatch_async(r->pipeArchiveQueue, ^{
+					id<MTLBinaryArchive> arch = (id<MTLBinaryArchive>)r->pipeArchive;
+					NSError *archErr = nil;
+					if ([arch addRenderPipelineFunctionsWithDescriptor:archiveDesc error:&archErr]) {
+						uint32_t added = r->pipeArchiveAdded.fetch_add(1, std::memory_order_relaxed) + 1;
+						if ((added % 24u) == 0 && r->pipeArchivePath) {
+							[arch serializeToURL:[NSURL fileURLWithPath:r->pipeArchivePath] error:nil];
+						}
+					}
+				});
+			}
+		}
 	}];
 	return pipe;
 }
@@ -1144,7 +1181,7 @@ static id<MTLDepthStencilState> depthStencilState() {
 
 // ---- depth copies: D3D11 compares against any float texture; Metal only against depth textures ---------------------
 static id<MTLRenderPipelineState> depthCopyPipe;
-static void refreshDepthProxy(Texture *t) {
+static void refreshDepthProxy(Texture *t, View *v) {
 	if (!t->depthProxy) {
 		auto *px = new Texture(0);
 		px->format = MTLPixelFormatDepth32Float; px->isDepth = true; px->dim = 2; px->width = t->width; px->height = t->height;
@@ -1156,35 +1193,53 @@ static void refreshDepthProxy(Texture *t) {
 		px->tex = [R->device newTextureWithDescriptor:d];
 		t->depthProxy = px;
 		t->proxyDirty = true;
+		t->proxyMask = ~0ull;
 	}
-	if (!t->proxyDirty || !t->depthProxy->tex) return;
-	endEncoders();
+	if (!t->depthProxy->tex) return;
+	if (t->proxyDirty) {
+		t->proxyMask = ~0ull;
+		t->proxyDirty = false;
+	}
 	Texture *px = t->depthProxy;
-	for (uint32_t mip = 0; mip < px->mips; mip++) for (uint32_t layer = 0; layer < px->depthOrLayers; layer++) {
-		uint64_t key = ((uint64_t)mip << 32) | layer;
-		auto it = t->views.find(key ^ 0xd3d3000000000000ull);
-		id<MTLTexture> src;
-		if (it != t->views.end()) src = it->second;
-		else { src = [t->tex newTextureViewWithPixelFormat:t->format textureType:MTLTextureType2D levels:NSMakeRange(mip, 1) slices:NSMakeRange(layer, 1)]; t->views[key ^ 0xd3d3000000000000ull] = src; }
-		MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
-		rp.depthAttachment.texture = px->tex; rp.depthAttachment.level = mip; rp.depthAttachment.slice = layer;
-		rp.depthAttachment.loadAction = MTLLoadActionDontCare; rp.depthAttachment.storeAction = MTLStoreActionStore;
-		id<MTLRenderCommandEncoder> e = [commandBuffer() renderCommandEncoderWithDescriptor:rp];
-		[e setRenderPipelineState:depthCopyPipe];
-		[e setDepthStencilState:R->dssCache[0xdeb7ull]];
-		[e setFragmentTexture:src atIndex:0];
-		[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-		[e endEncoding];
+	uint32_t m0 = 0, mCount = px->mips, l0 = 0, lCount = px->depthOrLayers;
+	if (v) {
+		m0 = std::min(v->a, px->mips - 1);
+		mCount = (v->b == 0xffffffff || v->b == 0) ? (px->mips - m0) : std::min(v->b, px->mips - m0);
+		l0 = std::min(v->c, px->depthOrLayers - 1);
+		lCount = v->d ? std::min(v->d, px->depthOrLayers - l0) : (px->depthOrLayers - l0);
 	}
-	t->proxyDirty = false;
-	t->lastUse = R->serial;
+	bool encoded = false;
+	for (uint32_t mip = m0; mip < m0 + mCount; mip++) {
+		for (uint32_t layer = l0; layer < l0 + lCount; layer++) {
+			uint32_t sub = mip * px->depthOrLayers + layer;
+			if (sub < 64 && !((t->proxyMask >> sub) & 1ull)) continue;
+			if (!encoded) { endEncoders(); encoded = true; }
+			uint64_t key = ((uint64_t)mip << 32) | layer;
+			auto it = t->views.find(key ^ 0xd3d3000000000000ull);
+			id<MTLTexture> src;
+			if (it != t->views.end()) src = it->second;
+			else { src = [t->tex newTextureViewWithPixelFormat:t->format textureType:MTLTextureType2D levels:NSMakeRange(mip, 1) slices:NSMakeRange(layer, 1)]; t->views[key ^ 0xd3d3000000000000ull] = src; }
+			if (!src) continue;
+			MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+			rp.depthAttachment.texture = px->tex; rp.depthAttachment.level = mip; rp.depthAttachment.slice = layer;
+			rp.depthAttachment.loadAction = MTLLoadActionDontCare; rp.depthAttachment.storeAction = MTLStoreActionStore;
+			id<MTLRenderCommandEncoder> e = [commandBuffer() renderCommandEncoderWithDescriptor:rp];
+			[e setRenderPipelineState:depthCopyPipe];
+			[e setDepthStencilState:R->dssCache[0xdeb7ull]];
+			[e setFragmentTexture:src atIndex:0];
+			[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+			[e endEncoding];
+			if (sub < 64) t->proxyMask &= ~(1ull << sub);
+		}
+	}
+	if (encoded) t->lastUse = R->serial;
 }
 static void prepareProxies(ShaderInfo *info, int stage) {
 	for (const ResBinding &b : info->res) {
 		if (b.kind != RDepth) continue;
 		View *v = view(R->srv[stage][(b.binding - 32) & 127], OSrv);
 		Texture *t = v && !v->isBuf ? texture(v->res) : nullptr;
-		if (t && t->tex && !t->isDepth && t->samples == 1 && t->dim != 3) refreshDepthProxy(t);
+		if (t && t->tex && !t->isDepth && t->samples == 1 && t->dim != 3) refreshDepthProxy(t, v);
 	}
 }
 
@@ -1637,6 +1692,74 @@ static void drawInner(const uint32_t *p) {
 		if (!dCount || !dInst) { drawOutcome = "SKIP-clamp"; R->skipped++; R->skipReasons[4]++; return; }
 	}
 	if (!dCount || !dInst) return;
+	if (!indexed && type == MTLPrimitiveTypeTriangleStrip && dCount >= 3 && dCount <= 8192 && !vs->info->vid) {
+		const LayoutEl *posEl = nullptr;
+		for (const LayoutEl &e : lay->els) {
+			if (e.sem == 0 && e.idx == 0 && e.cls == 0 && e.slot < 16 && (e.fmt == 6 || e.fmt == 2)) { posEl = &e; break; }
+		}
+		if (posEl) {
+			const auto &pv = R->vb[posEl->slot];
+			Buffer *posBuf = buffer(pv.buf);
+			if (posBuf && posBuf->buf && pv.stride >= 12) {
+				int64_t shift = foldV ? (int64_t)start * pv.stride : 0;
+				int64_t slotOff = (int64_t)pv.offset + shift;
+				if (slotOff < 0) slotOff = 0;
+				uint64_t posBase = (uint64_t)slotOff + (uint64_t)vFirst * pv.stride + posEl->offset;
+				uint64_t posEnd = posBase + (dCount - 1) * pv.stride + 12;
+				if (posEnd <= posBuf->bytes) {
+					uint64_t skey = fnv(fnv(fnv(fnv(1469598103934665603ull, (uint64_t)slotOff), vFirst), dCount), ((uint64_t)posEl->offset << 16) | pv.stride);
+					const StripCacheEntry *cached = nullptr;
+					for (const auto &ce : posBuf->stripCache) {
+						if (ce.key == skey && ce.version == posBuf->version) { cached = &ce; break; }
+					}
+					if (!cached) {
+						const uint8_t *verts = (const uint8_t *)posBuf->buf.contents + posBase;
+						bool hasDegen = false;
+						for (uint32_t i = 0; i + 2 < (uint32_t)dCount; i++) {
+							const uint8_t *a = verts + (size_t)i * pv.stride;
+							const uint8_t *b = a + pv.stride;
+							const uint8_t *c = b + pv.stride;
+							if (!memcmp(a, b, 12) || !memcmp(b, c, 12) || !memcmp(a, c, 12)) { hasDegen = true; break; }
+						}
+						StripCacheEntry entry;
+						entry.key = skey;
+						entry.version = posBuf->version;
+						if (hasDegen) {
+							entry.indices.reserve((size_t)(dCount - 2) * 3);
+							for (uint32_t i = 0; i + 2 < (uint32_t)dCount; i++) {
+								const uint8_t *a = verts + (size_t)i * pv.stride;
+								const uint8_t *b = a + pv.stride;
+								const uint8_t *c = b + pv.stride;
+								if (!memcmp(a, b, 12) || !memcmp(b, c, 12) || !memcmp(a, c, 12)) continue;
+								uint16_t i0 = (uint16_t)i, i1 = (uint16_t)(i + 1), i2 = (uint16_t)(i + 2);
+								if (i & 1) { entry.indices.push_back(i1); entry.indices.push_back(i0); entry.indices.push_back(i2); }
+								else { entry.indices.push_back(i0); entry.indices.push_back(i1); entry.indices.push_back(i2); }
+							}
+							if (entry.indices.empty()) entry.indices.push_back(UINT16_MAX);
+						}
+						if (posBuf->stripCache.size() >= 32) posBuf->stripCache.erase(posBuf->stripCache.begin());
+						posBuf->stripCache.push_back(std::move(entry));
+						cached = &posBuf->stripCache.back();
+					}
+					if (!cached->indices.empty()) {
+						if (cached->indices.size() == 1 && cached->indices[0] == UINT16_MAX) {
+							drawOutcome = "SKIP-degen"; R->skipped++; return;
+						}
+						size_t ibBytes = cached->indices.size() * sizeof(uint16_t);
+						Alloc ia = frameAlloc(ibBytes, 4);
+						if (ia.ptr && ia.buf) {
+							memcpy(ia.ptr, cached->indices.data(), ibBytes);
+							[R->pass drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:cached->indices.size() indexType:MTLIndexTypeUInt16
+							                   indexBuffer:ia.buf indexBufferOffset:ia.off instanceCount:dInst baseVertex:(NSInteger)vFirst baseInstance:iFirst];
+							R->draws++;
+							R->drawsInCmd++;
+							return;
+						}
+					}
+				}
+			}
+		}
+	}
 	if (indexed)
 		[R->pass drawIndexedPrimitives:type indexCount:dCount indexType:isz == 2 ? MTLIndexTypeUInt16 : MTLIndexTypeUInt32 indexBuffer:ib->buf
 		          indexBufferOffset:R->ib.offset + (NSUInteger)start * isz instanceCount:dInst baseVertex:foldV ? 0 : baseVertex baseInstance:iFirst];
@@ -2584,8 +2707,34 @@ static bool setup() {
 	always.depthCompareFunction = MTLCompareFunctionAlways; always.depthWriteEnabled = YES;
 	R->dssCache[0xdeb7ull] = [R->device newDepthStencilStateWithDescriptor:always];
 	if (!R->blitPipe) { logf("Metal renderer: present pipeline failed: %s", error.localizedDescription.UTF8String); return false; }
+	if (@available(iOS 14.0, *)) {
+		NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+		if (caches) {
+			R->pipeArchivePath = [caches stringByAppendingPathComponent:@"subin-pipes-v213.mtlarc"];
+			R->pipeArchiveQueue = dispatch_queue_create("subin.pipearchive", DISPATCH_QUEUE_SERIAL);
+			MTLBinaryArchiveDescriptor *ad = [MTLBinaryArchiveDescriptor new];
+			if ([NSFileManager.defaultManager fileExistsAtPath:R->pipeArchivePath]) {
+				ad.url = [NSURL fileURLWithPath:R->pipeArchivePath];
+			}
+			NSError *archErr = nil;
+			R->pipeArchive = [R->device newBinaryArchiveWithDescriptor:ad error:&archErr];
+			if (!R->pipeArchive && ad.url) {
+				ad.url = nil;
+				R->pipeArchive = [R->device newBinaryArchiveWithDescriptor:ad error:nil];
+			}
+		}
+	}
 	frameReportsInstall(R->device);
-	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) { rendererBackgrounded.store(true, std::memory_order_relaxed); }];
+	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) {
+		rendererBackgrounded.store(true, std::memory_order_relaxed);
+		if (@available(iOS 14.0, *)) {
+			if (R && R->pipeArchive && R->pipeArchivePath && R->pipeArchiveQueue && R->pipeArchiveAdded.load(std::memory_order_relaxed) > 0) {
+				id<MTLBinaryArchive> arch = (id<MTLBinaryArchive>)R->pipeArchive;
+				NSString *path = R->pipeArchivePath;
+				dispatch_async(R->pipeArchiveQueue, ^{ [arch serializeToURL:[NSURL fileURLWithPath:path] error:nil]; });
+			}
+		}
+	}];
 	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *) {
 		rendererBackgrounded.store(false, std::memory_order_relaxed);
 		if (R) R->watchdogResumedAt.store(CACurrentMediaTime(), std::memory_order_relaxed);
