@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Runner macOS ARM64'
+        description: 'Runner macOS ARM64 (đổi sang macos-26/macos-latest nếu bị kẹt hàng chờ)'
         required: false
-        default: 'macos-26'
+        default: 'macos-15'
         type: choice
         options:
-          - macos-26
           - macos-15
+          - macos-26
           - macos-latest
       include_preview:
         description: 'Chạy thêm job chụp ảnh UIKit Simulator (Preview)'
@@ -20,7 +20,7 @@ on:
     inputs:
       runner:
         required: false
-        default: 'macos-26'
+        default: 'macos-15'
         type: string
       include_preview:
         required: false
@@ -35,7 +35,7 @@ jobs:
   interface-preview:
     needs: build
     if: ${{ inputs.include_preview == true }}
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
@@ -79,7 +79,7 @@ jobs:
           path: native-port/app/Preview/*.png
           if-no-files-found: error
   build:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7.0.1
