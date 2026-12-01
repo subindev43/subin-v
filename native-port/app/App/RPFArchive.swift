@@ -136,7 +136,7 @@ struct ModPack {
     static func validName(_ name: String) -> Bool {
         !name.isEmpty && name.utf8.count <= 63 && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 95 || $0 == 45 }
     }
-    init(url: URL) throws {
+    init(url: URL, validateResources: Bool = true) throws {
         let archive = try RPFArchive(url: url)
         guard let setup = archive.entries.first(where: { $0.path == "setup2.xml" }) ?? archive.entries.first(where: { $0.path.hasSuffix("/setup2.xml") }),
               let content = archive.entries.first(where: { $0.path == "content.xml" }) ?? archive.entries.first(where: { $0.path.hasSuffix("/content.xml") }) else {
@@ -167,18 +167,20 @@ struct ModPack {
             }
         }
         var hasNonModelAssets = !models.isEmpty
-        for entry in archive.entries where entry.path.hasSuffix(".rpf") {
-            guard let nested = try? archive.nested(entry) else { continue }
-            for resource in nested.entries {
-                if resource.path.hasSuffix(".yft") || resource.path.hasSuffix(".ytd") || resource.path.hasSuffix(".ydd") {
-                    let expected = resource.path.hasSuffix(".yft") ? 162 : resource.path.hasSuffix(".ytd") ? 13 : 165
-                    guard resource.resourceVersion == expected else { throw ModError("Gói \(name) dùng tài nguyên Enhanced không tương thích. Hãy dùng bản Legacy.") }
-                    let base = (resource.path as NSString).lastPathComponent.components(separatedBy: ".").first?.lowercased() ?? ""
-                    if !base.isEmpty && Self.validName(base) && !base.hasSuffix("_hi") {
-                        models.insert(base)
+        if validateResources {
+            for entry in archive.entries where entry.path.hasSuffix(".rpf") {
+                guard let nested = try? archive.nested(entry) else { continue }
+                for resource in nested.entries {
+                    if resource.path.hasSuffix(".yft") || resource.path.hasSuffix(".ytd") || resource.path.hasSuffix(".ydd") {
+                        let expected = resource.path.hasSuffix(".yft") ? 162 : resource.path.hasSuffix(".ytd") ? 13 : 165
+                        guard resource.resourceVersion == expected else { throw ModError("Gói \(name) dùng tài nguyên Enhanced không tương thích. Hãy dùng bản Legacy.") }
+                        let base = (resource.path as NSString).lastPathComponent.components(separatedBy: ".").first?.lowercased() ?? ""
+                        if !base.isEmpty && Self.validName(base) && !base.hasSuffix("_hi") {
+                            models.insert(base)
+                        }
+                    } else if resource.path.hasSuffix(".ymap") || resource.path.hasSuffix(".ytyp") || resource.path.hasSuffix(".ydr") || resource.path.hasSuffix(".ybn") || resource.path.hasSuffix(".ycd") || resource.path.hasSuffix(".ypt") || resource.path.hasSuffix(".meta") || resource.path.hasSuffix(".xml") {
+                        hasNonModelAssets = true
                     }
-                } else if resource.path.hasSuffix(".ymap") || resource.path.hasSuffix(".ytyp") || resource.path.hasSuffix(".ydr") || resource.path.hasSuffix(".ybn") || resource.path.hasSuffix(".ycd") || resource.path.hasSuffix(".ypt") || resource.path.hasSuffix(".meta") || resource.path.hasSuffix(".xml") {
-                    hasNonModelAssets = true
                 }
             }
         }

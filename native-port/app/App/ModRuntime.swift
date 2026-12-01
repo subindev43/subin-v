@@ -5,16 +5,17 @@ enum ModRuntime {
         var packs: [ModPack] = []
         var problems: [String] = []
         var looseCount: Int = 0
+        var loosePaths: [String] = []
         var models: [String] { packs.flatMap(\.models).sorted() }
         /// Spawnable vehicle model names (vehicles.meta), for the spawner lists.
         var vehicleModels: [String] { packs.flatMap(\.vehicleModels).sorted() }
     }
-    static func catalog(_ directory: URL) -> Catalog {
+    static func catalog(_ directory: URL, validateResources: Bool = true) -> Catalog {
         var result = Catalog(), names = Set<String>(), vehicleModels = Set<String>()
         let files = ModFiles.scan(directory).filter { $0.isEnabled && $0.url.pathExtension.lowercased() == "rpf" }.sorted { $0.name < $1.name }
         for file in files {
             do {
-                let pack = try ModPack(url: file.url)
+                let pack = try ModPack(url: file.url, validateResources: validateResources)
                 guard names.insert(pack.name).inserted else {
                     result.problems.append(file.name + ": Trùng gói DLC \(pack.name). Chỉ bật một phiên bản của gói này.")
                     continue
@@ -38,6 +39,17 @@ enum ModRuntime {
         return result
     }
 
+    /// Core engine files that must stay managed by the port; replacing them with PC versions causes crashes.
+    private static let protectedManifestPaths: Set<String> = [
+        "common/data/dlclist.xml",
+        "common/data/gameconfig.xml"
+    ]
+    /// Never resolve critical engine/UI/archive names by basename alone; require explicit relative path.
+    private static let unsafeBasenameTargets: Set<String> = [
+        "dlc.rpf", "setup2.xml", "content.xml", "dlclist.xml", "gameconfig.xml",
+        "pausemenu.xml", "frontend.xml", "vehicles.rpf", "weapons.rpf", "script.rpf"
+    ]
+
     private static func manifestLookup(_ files: [[Any]]) -> (byLowerPath: [String: Int], uniqueBasename: [String: String]) {
         var byLowerPath: [String: Int] = [:]
         var basenamePaths: [String: [String]] = [:]
@@ -51,17 +63,31 @@ enum ModRuntime {
         }
         var uniqueBasename: [String: String] = [:]
         for (base, list) in basenamePaths where list.count == 1 {
-            // Never match generic DLC metadata names by basename alone.
-            if base != "dlc.rpf" && base != "setup2.xml" && base != "content.xml" {
+            if !unsafeBasenameTargets.contains(base) && !base.hasSuffix(".rpf") {
                 uniqueBasename[base] = list[0]
             }
         }
         return (byLowerPath, uniqueBasename)
     }
 
-    private static func resolveLooseOverrides(mods: URL, files: [[Any]], excluding packURLs: Set<URL>) -> [(targetPath: String, fileURL: URL)] {
+    private static func validateLooseOverride(fileURL: URL, targetLower: String, validateRPF: Bool) -> String? {
+        if protectedManifestPaths.contains(targetLower) {
+            return "Bỏ qua tệp \(fileURL.lastPathComponent) vì \(targetLower) được SUBIN V quản lý tự động (dùng bản PC dễ gây crash)."
+        }
+        if validateRPF && fileURL.pathExtension.lowercased() == "rpf" {
+            do {
+                _ = try RPFArchive(url: fileURL)
+            } catch {
+                return "\(fileURL.lastPathComponent): \(error.localizedDescription) (đã bỏ qua để tránh crash khi vào game)."
+            }
+        }
+        return nil
+    }
+
+    private static func resolveLooseOverrides(mods: URL, files: [[Any]], excluding packURLs: Set<URL>, validateRPF: Bool = true) -> (resolved: [(targetPath: String, fileURL: URL)], warnings: [String]) {
         let lookup = manifestLookup(files)
         var resolved: [(String, URL)] = []
+        var warnings: [String] = []
         var seenTargets = Set<String>()
         for entry in ModFiles.scan(mods) where entry.isEnabled {
             if packURLs.contains(entry.url.standardizedFileURL) { continue }
@@ -81,30 +107,34 @@ enum ModRuntime {
                         }
                     }
                 }
-                // Match unique manifest filenames placed flat under mods/, e.g. mods/handling.meta or mods/vehicles.rpf.
+                // Match unique manifest filenames placed flat under mods/, e.g. mods/handling.meta.
                 if targetLower == nil, let base = parts.last.map(String.init), let unique = lookup.uniqueBasename[base] {
                     targetLower = unique.lowercased()
                 }
             }
             guard let matchedLower = targetLower,
                   let idx = lookup.byLowerPath[matchedLower],
-                  let exactPath = files[idx].first as? String,
-                  seenTargets.insert(matchedLower).inserted else { continue }
+                  let exactPath = files[idx].first as? String else { continue }
+            if let warning = validateLooseOverride(fileURL: entry.url, targetLower: matchedLower, validateRPF: validateRPF) {
+                warnings.append(warning)
+                continue
+            }
+            guard seenTargets.insert(matchedLower).inserted else { continue }
             resolved.append((exactPath, entry.url))
         }
-        return resolved
+        return (resolved, warnings)
     }
 
-    static func previewCounts(baseManifest: URL, mods: URL) -> (packs: Int, loose: Int) {
-        let cat = catalog(mods)
+    static func previewCounts(baseManifest: URL, mods: URL) -> (packs: Int, loose: Int, warnings: [String]) {
+        let cat = catalog(mods, validateResources: false)
         let packURLs = Set(cat.packs.map { $0.url.standardizedFileURL })
         guard let data = try? Data(contentsOf: baseManifest),
               let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let files = manifest["files"] as? [[Any]] else {
-            return (cat.packs.count, 0)
+            return (cat.packs.count, 0, cat.problems)
         }
-        let loose = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs)
-        return (cat.packs.count, loose.count)
+        let loose = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs, validateRPF: true)
+        return (cat.packs.count, loose.resolved.count, cat.problems + loose.warnings)
     }
 
     /// Builds baseline dlcList.xml matching the exact x64/dlcPacks present in baseManifest.
@@ -137,16 +167,18 @@ enum ModRuntime {
               var files = manifest["files"] as? [[Any]] else { throw ModError("Manifest gốc không hợp lệ.") }
         var indexByLowerPath = manifestLookup(files).byLowerPath
         let packURLs = Set(catalog.packs.map { $0.url.standardizedFileURL })
-        let looseOverrides = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs)
+        let looseResult = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs, validateRPF: true)
+        let looseOverrides = looseResult.resolved
+        catalog.problems.append(contentsOf: looseResult.warnings)
         catalog.looseCount = looseOverrides.count
+        catalog.loosePaths = looseOverrides.map(\.targetPath)
         guard !catalog.packs.isEmpty || !looseOverrides.isEmpty else { return (baseManifest, catalog) }
         try FileManager.default.createDirectory(at: runtime, withIntermediateDirectories: true)
         var overrides: [String: String] = [:]
         func add(_ path: String, file: URL) throws {
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            if let index = indexByLowerPath[path.lowercased()] {
+            if let index = indexByLowerPath[path.lowercased()], let original = files[index].first as? String {
                 // Preserve indices used by preloader/cache and by the engine.
-                let original = files[index][0] as! String
                 files[index][1] = size; overrides[original] = file.path
             } else {
                 indexByLowerPath[path.lowercased()] = files.count

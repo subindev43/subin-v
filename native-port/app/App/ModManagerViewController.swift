@@ -56,15 +56,30 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     }
 
     private func scanMods() {
-        modFiles = ModFiles.scan(Self.modsDirectory)
-        dlcCatalog = ModRuntime.catalog(Self.modsDirectory)
-        if let manifestURL = Bundle.main.url(forResource: "manifest", withExtension: "json") {
-            looseOverrideCount = ModRuntime.previewCounts(baseManifest: manifestURL, mods: Self.modsDirectory).loose
-        } else {
-            looseOverrideCount = 0
+        let modsDir = Self.modsDirectory
+        let manifestURL = Bundle.main.url(forResource: "manifest", withExtension: "json")
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let files = ModFiles.scan(modsDir)
+            var cat = ModRuntime.catalog(modsDir)
+            let loose: Int
+            if let manifestURL {
+                let preview = ModRuntime.previewCounts(baseManifest: manifestURL, mods: modsDir)
+                loose = preview.loose
+                for w in preview.warnings where !cat.problems.contains(w) {
+                    cat.problems.append(w)
+                }
+            } else {
+                loose = 0
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.modFiles = files
+                self.dlcCatalog = cat
+                self.looseOverrideCount = loose
+                self.tableView.reloadData()
+                self.refreshControl?.endRefreshing()
+            }
         }
-        tableView.reloadData()
-        refreshControl?.endRefreshing()
     }
 
     // MARK: - Table view data source
@@ -252,75 +267,89 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         let destDir = Self.modsDirectory
-        var extractedCount = 0
-        var copiedCount = 0
-        var rejected: [String] = []
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.color = Theme.accent
+        spinner.startAnimating()
+        navigationItem.leftBarButtonItem = UIBarButtonItem(customView: spinner)
 
-        for url in urls {
-            let ext = url.pathExtension.lowercased()
-            guard ModFiles.importExtensions.contains(ext),
-                  (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
-                rejected.append(url.lastPathComponent)
-                continue
-            }
-            if ext == "7z" {
-                rejected.append("\(url.lastPathComponent): Định dạng .7z chưa được hỗ trợ giải nén trên iOS, hãy đổi sang .zip hoặc .rar")
-            } else if ext == "oiv" {
-                do {
-                    let report = try OIVInstaller.install(archiveURL: url, into: destDir)
-                    extractedCount += report.totalInstalled
-                    if !report.warnings.isEmpty {
-                        rejected.append(contentsOf: report.warnings)
-                    }
-                    if report.totalInstalled == 0 && report.warnings.isEmpty {
-                        rejected.append("\(url.lastPathComponent): Gói .oiv không có tệp tương thích (DLC .rpf, .meta, .xml, .ini)")
-                    }
-                } catch {
-                    rejected.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
-            } else if ModFiles.archiveExtensions.contains(ext) {
-                let count = gi_extract_archive(url.path, destDir.path)
-                if count > 0 {
-                    extractedCount += Int(count)
-                } else {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let fm = FileManager.default
+            var extractedCount = 0
+            var copiedCount = 0
+            var rejected: [String] = []
+
+            for url in urls {
+                let ext = url.pathExtension.lowercased()
+                guard ModFiles.importExtensions.contains(ext),
+                      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
                     rejected.append(url.lastPathComponent)
+                    continue
                 }
-            } else if ext == "rpf" {
-                do {
-                    _ = try ModRuntime.importPack(url, into: destDir)
-                    copiedCount += 1
-                } catch {
-                    let target = destDir.appendingPathComponent(url.lastPathComponent)
-                    try? fileManager.removeItem(at: target)
-                    if (try? fileManager.copyItem(at: url, to: target)) != nil {
-                        copiedCount += 1
-                    } else {
+                if ext == "7z" {
+                    rejected.append("\(url.lastPathComponent): Định dạng .7z chưa được hỗ trợ giải nén trên iOS, hãy đổi sang .zip hoặc .rar")
+                } else if ext == "oiv" {
+                    do {
+                        let report = try OIVInstaller.install(archiveURL: url, into: destDir)
+                        extractedCount += report.totalInstalled
+                        if !report.warnings.isEmpty {
+                            rejected.append(contentsOf: report.warnings)
+                        }
+                        if report.totalInstalled == 0 && report.warnings.isEmpty {
+                            rejected.append("\(url.lastPathComponent): Gói .oiv không có tệp tương thích (DLC .rpf, .meta, .xml, .ini)")
+                        }
+                    } catch {
                         rejected.append("\(url.lastPathComponent): \(error.localizedDescription)")
                     }
-                }
-            } else {
-                let target = destDir.appendingPathComponent(url.lastPathComponent)
-                try? fileManager.removeItem(at: target)
-                if (try? fileManager.copyItem(at: url, to: target)) != nil {
-                    copiedCount += 1
+                } else if ModFiles.archiveExtensions.contains(ext) {
+                    let count = gi_extract_archive(url.path, destDir.path)
+                    if count > 0 {
+                        extractedCount += Int(count)
+                    } else {
+                        rejected.append(url.lastPathComponent)
+                    }
+                } else if ext == "rpf" {
+                    do {
+                        _ = try ModRuntime.importPack(url, into: destDir)
+                        copiedCount += 1
+                    } catch {
+                        let target = destDir.appendingPathComponent(url.lastPathComponent)
+                        try? fm.removeItem(at: target)
+                        if (try? fm.copyItem(at: url, to: target)) != nil {
+                            copiedCount += 1
+                        } else {
+                            rejected.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                        }
+                    }
                 } else {
-                    rejected.append(url.lastPathComponent)
+                    let target = destDir.appendingPathComponent(url.lastPathComponent)
+                    try? fm.removeItem(at: target)
+                    if (try? fm.copyItem(at: url, to: target)) != nil {
+                        copiedCount += 1
+                    } else {
+                        rejected.append(url.lastPathComponent)
+                    }
                 }
             }
+
+            var messages: [String] = []
+            if extractedCount > 0 {
+                messages.append(String(format: L10n.text("Đã giải nén %d tệp vào thư mục mods. Tệp hướng dẫn không được tính là mod."), extractedCount))
+            }
+            if copiedCount > 0 {
+                messages.append(String(format: L10n.text("Đã thêm %d tệp mod."), copiedCount))
+            }
+            if !rejected.isEmpty {
+                messages.append(L10n.text("Không thể nhập các tệp sau (định dạng không hỗ trợ hoặc không đọc/giải nén được):") + "\n" + rejected.joined(separator: "\n"))
+            }
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.navigationItem.leftBarButtonItem = nil
+                self.scanMods()
+                guard !messages.isEmpty else { return }
+                self.showAlert(L10n.text("Kết quả nhập Mod"), messages.joined(separator: "\n\n"))
+            }
         }
-        scanMods()
-        var messages: [String] = []
-        if extractedCount > 0 {
-            messages.append(String(format: L10n.text("Đã giải nén %d tệp vào thư mục mods. Tệp hướng dẫn không được tính là mod."), extractedCount))
-        }
-        if copiedCount > 0 {
-            messages.append(String(format: L10n.text("Đã thêm %d tệp mod."), copiedCount))
-        }
-        if !rejected.isEmpty {
-            messages.append(L10n.text("Không thể nhập các tệp sau (định dạng không hỗ trợ hoặc không đọc/giải nén được):") + "\n" + rejected.joined(separator: "\n"))
-        }
-        guard !messages.isEmpty else { return }
-        showAlert(L10n.text("Kết quả nhập Mod"), messages.joined(separator: "\n\n"))
     }
 
     private func toggleMod(at index: Int) {

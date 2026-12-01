@@ -121,6 +121,11 @@ enum OIVInstaller {
                     report.iniCount += 1
                 } else if ModFiles.modExtensions.contains(ext) {
                     let relPath = normalizeTargetPath(archive: archLower, dest: destName)
+                    let baseLower = (relPath as NSString).lastPathComponent.lowercased()
+                    if baseLower == "dlclist.xml" || baseLower == "gameconfig.xml" {
+                        report.warnings.append("\(src.lastPathComponent): bỏ qua tệp cấu hình PC (\(baseLower)) vì SUBIN V tự động quản lý để tránh crash")
+                        continue
+                    }
                     let target = pkgDir.appendingPathComponent(relPath)
                     try copyReplacing(from: src, to: target)
                     report.overrideCount += 1
@@ -136,7 +141,8 @@ enum OIVInstaller {
                 if handledSources.contains(file.standardizedFileURL) { continue }
                 let ext = file.pathExtension.lowercased()
                 guard ModFiles.modExtensions.contains(ext) else { continue }
-                if file.lastPathComponent.lowercased() == "assembly.xml" { continue }
+                let fileLower = file.lastPathComponent.lowercased()
+                if fileLower == "assembly.xml" || fileLower == "dlclist.xml" || fileLower == "gameconfig.xml" { continue }
 
                 if ext == "rpf" {
                     if let _ = try? ModRuntime.importPack(file, into: modsDir) {

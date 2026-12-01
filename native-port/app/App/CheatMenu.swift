@@ -200,7 +200,7 @@ struct CheatMenuView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear {
-            modVehicles = ModRuntime.catalog(ModManagerViewController.modsDirectory).vehicleModels
+            modVehicles = ModRuntime.catalog(ModManagerViewController.modsDirectory, validateResources: false).vehicleModels
         }
         .overlay(alignment: .bottom) {
             if let msg = toastMessage {

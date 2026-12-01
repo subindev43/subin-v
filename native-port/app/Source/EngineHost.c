@@ -18,6 +18,8 @@
 #include <sys/sysctl.h>
 #include <os/proc.h>
 #include <mach/mach.h>
+#include <execinfo.h>
+#include <mach-o/dyld.h>
 #include "NativeEngineMemory.h"
 #include "NativeMemoryBudget.h"
 #include "MugoatOnline.h"
@@ -2065,6 +2067,7 @@ void PGSetBackBufferSize(int width,int height){
   atomic_store((_Atomic int32_t *)(base+436),height&~1);
 }
 static void pg_crash_signal_handler(int sig, siginfo_t *info, void *ucontext) {
+  (void)ucontext;
   char buf[256];
   const char *sigName = "UNKNOWN";
   switch (sig) {
@@ -2074,8 +2077,15 @@ static void pg_crash_signal_handler(int sig, siginfo_t *info, void *ucontext) {
     case SIGILL:  sigName = "SIGILL (Illegal Instruction)"; break;
     case SIGFPE:  sigName = "SIGFPE (Floating Point Exception)"; break;
   }
-  snprintf(buf, sizeof buf, "NATIVE CRASH: Signal %d (%s) at address %p", sig, sigName, info ? info->si_addr : NULL);
+  snprintf(buf, sizeof buf, "NATIVE CRASH: Signal %d (%s) at address %p; app image base %p",
+           sig, sigName, info ? info->si_addr : NULL, _dyld_get_image_header(0));
   pg_log(buf);
+  void *frames[20];
+  int count = backtrace(frames, 20);
+  for (int i = 0; i < count; i++) {
+    snprintf(buf, sizeof buf, "  crash frame %d: %p", i, frames[i]);
+    pg_log(buf);
+  }
   struct sigaction sa;
   memset(&sa, 0, sizeof sa);
   sa.sa_handler = SIG_DFL;
@@ -2244,8 +2254,6 @@ void PGStartEngine(const char *path, const char *filesRoot, PGLogCallback callba
   pthread_detach(thread);
 }
 
-#include <execinfo.h>
-#include <mach-o/dyld.h>
 // The last indirect call that failed the fast check on this thread (Scripts/prepare_trap_context.py).
 static _Thread_local const char *indirectFunction;
 static _Thread_local uint32_t indirectIndex,indirectSize;

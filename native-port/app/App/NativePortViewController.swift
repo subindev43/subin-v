@@ -700,7 +700,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 )
                 effectiveManifest = overlayManifestURL.path
                 if overlayManifestURL != baseManifestURL {
-                    appendLog("ModRuntime: Đã nạp \(catalog.packs.count) gói DLC mod, \(catalog.looseCount) tệp thay thế (\(catalog.vehicleModels.count) xe: \(catalog.vehicleModels.joined(separator: ", "))).")
+                    let looseSummary = catalog.loosePaths.isEmpty ? "" : " [\(catalog.loosePaths.joined(separator: ", "))]"
+                    appendLog("ModRuntime: Đã nạp \(catalog.packs.count) gói DLC mod, \(catalog.looseCount) tệp thay thế\(looseSummary) (\(catalog.vehicleModels.count) xe: \(catalog.vehicleModels.joined(separator: ", "))).")
                 }
                 if !catalog.problems.isEmpty {
                     appendLog("ModRuntime Lưu ý: " + catalog.problems.joined(separator: " | "))
@@ -1399,7 +1400,12 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 self?.spawnVehicle(model)
             },
             onOpenMods: { [weak self] in
-                self?.showModManager()
+                guard let self else { return }
+                if let presented = self.presentedViewController {
+                    presented.dismiss(animated: true) { [weak self] in self?.showModManager() }
+                } else {
+                    self.showModManager()
+                }
             }
         )
         let host = UIHostingController(rootView: cheatView)
