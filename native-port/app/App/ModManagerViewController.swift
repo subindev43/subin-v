@@ -73,7 +73,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return 4 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod
+        case 0: return 5 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod, ReShade PC
         case 1: return max(1, modFiles.count) // Tệp mod đã cài
         case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count // Gọi xe (Custom + Add-ons + Mặc định)
         default: return 0
@@ -119,6 +119,15 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 cell.imageView?.image = UIImage(systemName: hasIssues ? "exclamationmark.triangle.fill" : "checkmark.shield.fill")
                 cell.imageView?.tintColor = hasIssues ? Theme.warning : Theme.ok
                 cell.accessoryType = hasIssues ? .disclosureIndicator : .none
+                return cell
+            }
+            if indexPath.row == 4 {
+                let rs = ReShadeSettings.current
+                cell.textLabel?.text = L10n.text("ReShade PC (.ini & Bộ lọc màu)")
+                cell.detailTextLabel?.text = rs.activeININame.map { "Đang dùng: \($0)" } ?? rs.preset.title
+                cell.imageView?.image = UIImage(systemName: "camera.filters")
+                cell.imageView?.tintColor = Theme.neonPurple
+                cell.accessoryType = .disclosureIndicator
                 return cell
             }
             let titles = [
@@ -198,6 +207,14 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
             else if indexPath.row == 2 { scanMods() }
             else if indexPath.row == 3, !dlcCatalog.problems.isEmpty {
                 showAlert(L10n.text("Chi tiết cảnh báo Mod"), dlcCatalog.problems.joined(separator: "\n\n"))
+            } else if indexPath.row == 4 {
+                let vc = ReShadeViewController()
+                vc.onChanged = { [weak self] in self?.tableView.reloadRows(at: [IndexPath(row: 4, section: 0)], with: .none) }
+                if let nav = navigationController {
+                    nav.pushViewController(vc, animated: true)
+                } else {
+                    present(UINavigationController(rootViewController: vc), animated: true)
+                }
             }
 
         case 1:
@@ -246,7 +263,20 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 rejected.append(url.lastPathComponent)
                 continue
             }
-            if ModFiles.archiveExtensions.contains(ext) {
+            if ext == "oiv" {
+                do {
+                    let report = try OIVInstaller.install(archiveURL: url, into: destDir)
+                    extractedCount += report.totalInstalled
+                    if !report.warnings.isEmpty {
+                        rejected.append(contentsOf: report.warnings)
+                    }
+                    if report.totalInstalled == 0 && report.warnings.isEmpty {
+                        rejected.append("\(url.lastPathComponent): Gói .oiv không có tệp tương thích (DLC .rpf, .meta, .xml, .ini)")
+                    }
+                } catch {
+                    rejected.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
+            } else if ModFiles.archiveExtensions.contains(ext) {
                 let count = gi_extract_archive(url.path, destDir.path)
                 if count > 0 {
                     extractedCount += Int(count)

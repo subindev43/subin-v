@@ -1,6 +1,23 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#ifndef PG_RESHADE_UNIFORMS_DEFINED
+#define PG_RESHADE_UNIFORMS_DEFINED
+typedef struct {
+  int32_t enabled;
+  float exposure;
+  float contrast;
+  float saturation;
+  float vibrance;
+  float curves;
+  float bloom;
+  float sharpen;
+  float vignette;
+  float warmth;
+  float tint;
+  float filmic;
+} PGReShadeUniforms;
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -13,6 +30,7 @@ double PGMetalRendererFPS(void);
 void PGMetalRendererSetPresentInterval(double seconds);
 // Output upscaler: 0 = Off, 1 = Sharpen (fast 5-tap CAS), 2 = MetalFX Spatial Scaler (iOS 16+).
 void PGMetalRendererSetUpscaler(int mode, int outputWidth, int outputHeight);
+void PGMetalRendererSetReShade(const PGReShadeUniforms *params);
 void PGMetalRendererCapture(const char *name);
 #ifdef __cplusplus
 }

@@ -218,7 +218,7 @@ struct Renderer {
 	id<MTLBuffer> zeroBuffer;
 	std::unordered_map<uint32_t, id<MTLTexture>> dummyTextures;
 	id<MTLSamplerState> dummySampler, dummyCompare, linearClampSampler;
-	id<MTLRenderPipelineState> blitPipe, sharpenPipe, capturePipe;
+	id<MTLRenderPipelineState> blitPipe, sharpenPipe, reshadePipe, capturePipe;
 	id<MTLDepthStencilState> noDepth;
 	// optional MetalFX spatial upscaler state (mode 2)
 	id mfxScaler = nil;
@@ -303,6 +303,9 @@ static std::atomic<double> presentInterval{0};
 static std::atomic<int> upscalerMode{1};		// 0 = Off, 1 = Sharpen, 2 = MetalFX
 static std::atomic<int> upscalerOutW{0}, upscalerOutH{0};
 static std::atomic<bool> rendererBackgrounded{false};
+static std::mutex gReShadeLock;
+static PGReShadeUniforms gReShadeParams = {0, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+struct ReShadeGPU { float exposure, contrast, saturation, vibrance, curves, bloom, sharpen, vignette, warmth, tint, filmic, pad; };
 enum CommitReason { CPresent, CFence, CReadback, CIdle, CReasons };
 static const char *kCommitNames[CReasons] = {"present", "fence", "readback", "idle queries"};
 static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
@@ -2199,12 +2202,36 @@ static void present(uint32_t texId) {
 #endif
 		drawable = [R->layer nextDrawable];
 		if (drawable) {
+			PGReShadeUniforms rs;
+			{ std::lock_guard<std::mutex> g(gReShadeLock); rs = gReShadeParams; }
+			bool useReShade = (rs.enabled != 0) && R->reshadePipe && R->linearClampSampler;
 			MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
 			rp.colorAttachments[0].texture = drawable.texture; rp.colorAttachments[0].loadAction = MTLLoadActionDontCare; rp.colorAttachments[0].storeAction = MTLStoreActionStore;
 			id<MTLRenderCommandEncoder> e = [commandBuffer() renderCommandEncoderWithDescriptor:rp];
-			[e setRenderPipelineState:useSharpen ? R->sharpenPipe : R->blitPipe];
-			[e setFragmentTexture:srcTex atIndex:0];
-			if (useSharpen) [e setFragmentSamplerState:R->linearClampSampler atIndex:0];
+			if (useReShade) {
+				ReShadeGPU u{
+					std::clamp(rs.exposure, -2.0f, 2.0f),
+					std::clamp(rs.contrast, 0.4f, 2.0f),
+					std::clamp(rs.saturation, 0.0f, 2.5f),
+					std::clamp(rs.vibrance, -1.0f, 2.0f),
+					std::clamp(rs.curves, 0.0f, 1.2f),
+					std::clamp(rs.bloom, 0.0f, 1.5f),
+					std::clamp(useSharpen ? std::max(rs.sharpen, 0.35f) : rs.sharpen, 0.0f, 2.0f),
+					std::clamp(rs.vignette, 0.0f, 1.2f),
+					std::clamp(rs.warmth, -1.0f, 1.0f),
+					std::clamp(rs.tint, -1.0f, 1.0f),
+					std::clamp(rs.filmic, 0.0f, 1.0f),
+					0.0f
+				};
+				[e setRenderPipelineState:R->reshadePipe];
+				[e setFragmentTexture:srcTex atIndex:0];
+				[e setFragmentSamplerState:R->linearClampSampler atIndex:0];
+				[e setFragmentBytes:&u length:sizeof(u) atIndex:0];
+			} else {
+				[e setRenderPipelineState:useSharpen ? R->sharpenPipe : R->blitPipe];
+				[e setFragmentTexture:srcTex atIndex:0];
+				if (useSharpen) [e setFragmentSamplerState:R->linearClampSampler atIndex:0];
+			}
 			[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 			[e endEncoding];
 			t->lastUse = R->serial;
@@ -2628,6 +2655,62 @@ fragment float4 pg_sharpen(V in [[stage_in]], texture2d<float> t [[texture(0)]],
 	float3 sharp = clamp(c + (c - blur) * k, mn, mx);
 	return float4(sharp, 1.0);
 }
+struct ReShadeGPU { float exposure, contrast, saturation, vibrance, curves, bloom, sharpen, vignette, warmth, tint, filmic, pad; };
+fragment float4 pg_reshade(V in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]], constant ReShadeGPU &u [[buffer(0)]]) {
+	float2 inv = float2(1.0 / float(max(1u, t.get_width())), 1.0 / float(max(1u, t.get_height())));
+	float3 c = san3(t.sample(s, in.uv).rgb);
+	float3 n = san3(t.sample(s, in.uv + float2(0.0, -inv.y)).rgb);
+	float3 s0 = san3(t.sample(s, in.uv + float2(0.0, inv.y)).rgb);
+	float3 w = san3(t.sample(s, in.uv + float2(-inv.x, 0.0)).rgb);
+	float3 e = san3(t.sample(s, in.uv + float2(inv.x, 0.0)).rgb);
+	if (u.sharpen > 0.001) {
+		float3 mn = min(c, min(min(n, s0), min(w, e)));
+		float3 mx = max(c, max(max(n, s0), max(w, e)));
+		float3 blur = (n + s0 + w + e) * 0.25;
+		float contrast = saturate(1.0 - max(max(mx.r - mn.r, mx.g - mn.g), mx.b - mn.b));
+		float k = mix(0.24, 0.52, contrast) * u.sharpen;
+		c = clamp(c + (c - blur) * k, mn, mx);
+	}
+	if (u.bloom > 0.001) {
+		float2 bInv = inv * 2.5;
+		float3 b1 = san3(t.sample(s, in.uv + float2(-bInv.x, -bInv.y)).rgb);
+		float3 b2 = san3(t.sample(s, in.uv + float2(bInv.x, -bInv.y)).rgb);
+		float3 b3 = san3(t.sample(s, in.uv + float2(-bInv.x, bInv.y)).rgb);
+		float3 b4 = san3(t.sample(s, in.uv + float2(bInv.x, bInv.y)).rgb);
+		float3 bavg = (b1 + b2 + b3 + b4 + n + s0 + w + e) * 0.125;
+		float bluma = dot(bavg, float3(0.2126, 0.7152, 0.0722));
+		float mask = smoothstep(0.62, 1.0, bluma);
+		c += bavg * (mask * u.bloom * 0.42);
+	}
+	c *= exp2(u.exposure);
+	c += float3(u.warmth * 0.08, -u.tint * 0.05, -u.warmth * 0.08);
+	if (u.filmic > 0.001) {
+		float3 x = max(c, float3(0.0));
+		float3 aces = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+		c = mix(c, aces, u.filmic);
+	}
+	c = saturate(c);
+	if (u.curves > 0.001) {
+		float3 scurve = c * c * (3.0 - 2.0 * c);
+		c = mix(c, scurve, u.curves * 0.55);
+	}
+	c = saturate((c - 0.5) * u.contrast + 0.5);
+	float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
+	if (abs(u.vibrance) > 0.001) {
+		float mx = max3(c.r, c.g, c.b);
+		float mn = min3(c.r, c.g, c.b);
+		float sat = mx - mn;
+		float vib = (1.0 - sat) * u.vibrance;
+		c = mix(float3(luma), c, max(0.0, 1.0 + vib));
+	}
+	c = mix(float3(luma), c, u.saturation);
+	if (u.vignette > 0.001) {
+		float2 d = in.uv - float2(0.5);
+		float v = 1.0 - smoothstep(0.32, 0.88, length(d)) * u.vignette * 0.65;
+		c *= v;
+	}
+	return float4(saturate(c), 1.0);
+}
 fragment float4 pg_alpha(V in [[stage_in]], texture2d<float> t [[texture(0)]]) { float a = t.read(uint2(in.p.xy)).a; return float4(a, a, a, 1); }
 fragment float4 pg_ds(V in [[stage_in]], depth2d<float> d [[texture(0)]], texture2d<uint> s [[texture(1)]]) { float z = d.read(uint2(in.p.xy)); uint st = s.read(uint2(in.p.xy)).r; return float4(z != 0 ? 1.0 : 0.0, saturate(z * 20.0), st != 0 ? 1.0 : 0.0, 1); }
 struct D { float depth [[depth(any)]]; };
@@ -2691,6 +2774,9 @@ static bool setup() {
 	pd.fragmentFunction = [helpers newFunctionWithName:@"pg_sharpen"];
 	R->sharpenPipe = [R->device newRenderPipelineStateWithDescriptor:pd error:&error];
 	if (!R->sharpenPipe) logf("Metal renderer: sharpen pipeline failed: %s", error.localizedDescription.UTF8String);
+	pd.fragmentFunction = [helpers newFunctionWithName:@"pg_reshade"];
+	R->reshadePipe = [R->device newRenderPipelineStateWithDescriptor:pd error:&error];
+	if (!R->reshadePipe) logf("Metal renderer: reshade pipeline failed: %s", error.localizedDescription.UTF8String);
 #if MR_TRACE
 	pd.fragmentFunction = [helpers newFunctionWithName:@"pg_alpha"];
 	T.alphaPipe = [R->device newRenderPipelineStateWithDescriptor:pd error:&error];
@@ -2849,6 +2935,15 @@ extern "C" void PGMetalRendererSetUpscaler(int mode, int outputWidth, int output
 	mr::upscalerMode.store(mode >= 0 && mode <= 2 ? mode : 1, std::memory_order_relaxed);
 	mr::upscalerOutW.store(outputWidth > 0 ? outputWidth : 0, std::memory_order_relaxed);
 	mr::upscalerOutH.store(outputHeight > 0 ? outputHeight : 0, std::memory_order_relaxed);
+}
+
+extern "C" void PGMetalRendererSetReShade(const PGReShadeUniforms *params) {
+	std::lock_guard<std::mutex> g(mr::gReShadeLock);
+	if (!params) {
+		mr::gReShadeParams.enabled = 0;
+		return;
+	}
+	mr::gReShadeParams = *params;
 }
 
 extern "C" double PGMetalRendererFPS(void) {

@@ -91,7 +91,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return isOnline ? 1 : 2
         case .mode: return GameMode.allCases.count
-        case .graphics: return settings.tier.allowed.count + 6
+        case .graphics: return settings.tier.allowed.count + 7
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
@@ -225,7 +225,7 @@ final class SettingsViewController: UITableViewController {
                         self?.settings.autoFPSWhenHot = $0
                         self?.frameRateChanged?()
                     }
-                } else {
+                } else if row == 5 {
                     content.text = L10n.text("Upscaler (Làm nét / MetalFX)")
                     content.secondaryText = settings.upscaler.detail
                     let button = UIButton(type: .system)
@@ -242,6 +242,12 @@ final class SettingsViewController: UITableViewController {
                     })
                     button.sizeToFit()
                     cell.accessoryView = button
+                } else {
+                    let rs = ReShadeSettings.current
+                    content.text = L10n.text("ReShade PC (Bộ lọc màu & .ini)")
+                    content.secondaryText = rs.activeININame.map { "Preset .ini: \($0)" } ?? rs.preset.title
+                    cell.selectionStyle = .default
+                    cell.accessoryType = .disclosureIndicator
                 }
             }
         case .controls:
@@ -422,6 +428,18 @@ final class SettingsViewController: UITableViewController {
         }
         if indexPath.section == Section.files.rawValue { selectFileRow(fileRows[indexPath.row]); return }
         let presets = settings.tier.allowed
+        if indexPath.section == Section.graphics.rawValue, indexPath.row == presets.count + 6 {
+            let vc = ReShadeViewController()
+            vc.onChanged = { [weak self] in
+                UIView.performWithoutAnimation { self?.tableView.reloadSections([Section.graphics.rawValue], with: .none) }
+            }
+            if let nav = navigationController {
+                nav.pushViewController(vc, animated: true)
+            } else {
+                present(UINavigationController(rootViewController: vc), animated: true)
+            }
+            return
+        }
         guard indexPath.section == Section.graphics.rawValue, indexPath.row < presets.count else { return }
         settings.graphicsPreset = presets[indexPath.row]
         if engineRunning {

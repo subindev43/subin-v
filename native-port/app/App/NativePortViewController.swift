@@ -709,6 +709,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 appendLog("ModRuntime Lỗi: \(error.localizedDescription)")
             }
         }
+        ReShadeSettings.applyToRenderer()
         AssetPreloader.shared.engineRunning = true
         effectiveManifest.withCString { manifest in
             root.withCString { PGStartEngine(manifest, $0, engineLog, Unmanaged.passUnretained(self).toOpaque()) }
