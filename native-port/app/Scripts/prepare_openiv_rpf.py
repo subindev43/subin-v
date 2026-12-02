@@ -1,14 +1,15 @@
-"""Allow OpenIV 'OPEN' (0x4e45504f) and 'NONE' (0x0ffffff9) unencrypted RPF7 packs to mount natively.
+"""Allow OpenIV 'OPEN' (0x4e45504f) unencrypted RPF7 packs to mount natively.
 
 OpenIV marks unencrypted add-on DLC archives (`dlc.rpf` and nested `.rpf` files) with
-encryption ID 0x4e45504f ('OPEN') at header offset 12, and CodeWalker uses 0x0ffffff9 ('NONE').
-Vanilla GTA V without OpenIV.asi only recognizes Rockstar's stock key IDs inside
-rage::AES::Decrypt (f1194), logs "Error: Unrecognized AES key id '4e45504f', using default.",
+encryption ID 0x4e45504f ('OPEN') at header offset 12.
+Vanilla GTA V without OpenIV.asi only recognizes Rockstar's stock key IDs (such as 0x0ffffff1..0x0ffffff9)
+inside rage::AES::Decrypt (f1194), logs "Error: Unrecognized AES key id '4e45504f', using default.",
 decrypts plaintext TOC/names/entries with the default AES key, and immediately crashes (SIGSEGV).
 
-Returning early from rage::AES::Decrypt (f1194) for 0x4e45504f and 0x0ffffff9 keeps TOC tables,
-filenames, metadata, and streamed resources untouched across fiPackfile::ReInit (f1882),
-fiPackfile::ReadInternal (f1897), and pgStreamerDeviceHandler::ProcessDecompression (f2060).
+Returning early from rage::AES::Decrypt (f1194) strictly for 0x4e45504f keeps OpenIV 'OPEN'
+TOC tables, filenames, metadata, and streamed resources untouched across fiPackfile::ReInit (f1882),
+fiPackfile::ReadInternal (f1897), and pgStreamerDeviceHandler::ProcessDecompression (f2060),
+while preserving normal AES decryption for all stock GTA V archives (e.g. audio.rpf with 0x0ffffff9).
 """
 from pathlib import Path
 import re
@@ -20,7 +21,7 @@ OLD = '  FUNC_PROLOGUE;\n'
 NEW = (
     '  FUNC_PROLOGUE;\n'
     '  /* ' + MARK + ' */\n'
-    '  if (var_p0 == 0x4e45504fu || var_p0 == 0x0ffffff9u) { FUNC_EPILOGUE; return; }\n'
+    '  if (var_p0 == 0x4e45504fu) { FUNC_EPILOGUE; return; }\n'
 )
 
 

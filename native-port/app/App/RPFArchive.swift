@@ -35,8 +35,7 @@ struct RPFArchive {
         let count = Int(try word(4)), namesSize = Int(try word(8))
         guard count > 0, count <= 100_000, namesSize > 0, namesSize <= 8 * 1024 * 1024,
               16 + count * 16 + namesSize <= bytes.count else { throw ModError("Bảng tệp RPF bị hỏng.") }
-        let encryption = try word(12)
-        guard encryption == 0x4e45504f || encryption == 0x0ffffff9 else { throw ModError("Bảng RPF đã mã hóa. Hãy xuất gói mở bằng OpenIV trước khi nhập.") }
+        guard try word(12) == 0x4e45504f else { throw ModError("Bảng RPF đã mã hóa. Hãy xuất gói mở bằng OpenIV trước khi nhập.") }
         let namesStart = 16 + count * 16
         func name(_ offset: Int) throws -> String {
             guard offset >= 0, offset < namesSize else { throw ModError("Tên tệp RPF không hợp lệ.") }
