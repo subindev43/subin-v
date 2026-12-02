@@ -346,6 +346,9 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                     let target = MapXMLStore.mapsDirectory.appendingPathComponent(url.lastPathComponent)
                     try? fm.removeItem(at: target)
                     if (try? fm.copyItem(at: url, to: target)) != nil {
+                        if MapXMLStore.autoLoadRelativePath == nil {
+                            MapXMLStore.autoLoadRelativePath = MapXMLStore.relativePath(of: target)
+                        }
                         copiedCount += 1
                     } else {
                         rejected.append(url.lastPathComponent)

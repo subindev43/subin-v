@@ -1188,7 +1188,9 @@ static void pg_process_vehicle_spawn(w2c_game *instance) {
     pthread_mutex_unlock(&pg_spawn_lock);
     return;
   }
-  mg_call_void(instance, "mp:RequestModel", reqArgs, 1);
+  if (pg_spawn_frames == 1 || (pg_spawn_frames % 120) == 0) {
+    mg_call_void(instance, "mp:RequestModel", reqArgs, 1);
+  }
   MugoatValue loadedArgs[1] = { mg_u32(model) };
   if (!mg_call_u32(instance, "mp:HasModelLoaded", loadedArgs, 1)) {
     pg_test_leave_script(instance, previous);
