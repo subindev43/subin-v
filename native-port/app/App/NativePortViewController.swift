@@ -388,7 +388,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     let docs = MapXMLStore.scanMaps()
                     if let doc = docs.first(where: { $0.isEnabled && MapXMLStore.relativePath(of: $0.url) == rel }) {
                         if MapXMLStore.loadIntoEngine(doc) {
-                            self?.append("MAP_EDITOR: auto-loaded \(doc.name) (\(doc.items.count) items)")
+                            self?.appendLog("MAP_EDITOR: auto-loaded \(doc.name) (\(doc.items.count) items)")
                         }
                     }
                 }
