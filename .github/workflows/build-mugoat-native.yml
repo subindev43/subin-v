@@ -199,14 +199,14 @@ jobs:
           else
             echo "Skipping artifact encryption (MUGUET_ARTIFACT_KEY_V4 not set)."
           fi
-      - name: Publish IPAs to Release v2.1.3 (if tag/permissions available)
+      - name: Publish IPAs to Release v2.1.4 (if tag/permissions available)
         working-directory: native-port
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view v2.1.3 --repo "$GITHUB_REPOSITORY" || gh release create v2.1.3 --title "SUBIN V v2.1.3" --notes "SUBIN V v2.1.3 Rose Noir" --repo "$GITHUB_REPOSITORY"
-          gh release upload v2.1.3 SUBIN-V-AppleID-Free.ipa SUBIN-V-Cert-Paid.ipa SHA256SUMS.txt Native-IPA-Free-validation.json Native-IPA-Paid-validation.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view v2.1.4 --repo "$GITHUB_REPOSITORY" || gh release create v2.1.4 --title "SUBIN V v2.1.4" --notes "SUBIN V v2.1.4 Rose Noir" --repo "$GITHUB_REPOSITORY"
+          gh release upload v2.1.4 SUBIN-V-AppleID-Free.ipa SUBIN-V-Cert-Paid.ipa SHA256SUMS.txt Native-IPA-Free-validation.json Native-IPA-Paid-validation.json --repo "$GITHUB_REPOSITORY" --clobber
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: SUBIN-V-IPAs
