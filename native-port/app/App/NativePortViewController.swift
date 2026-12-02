@@ -629,7 +629,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                !existing.contains("<FXAA "),
                !existing.contains("<TXAA ") {
                 var sanitized = existing
-                let replacements: [(String, String)] = [
+                var replacements: [(String, String)] = [
                     (#"<configSource>[^<]*</configSource>"#, "<configSource>SMC_FIXED</configSource>"),
                     (#"<ShaderQuality\s+value="[^"]*"\s*/>"#, "<ShaderQuality value=\"1\" />"),
                     (#"<MSAA\s+value="[^"]*"\s*/>"#, "<MSAA value=\"0\" />"),
@@ -645,15 +645,22 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     (#"<PostFX\s+value="[^"]*"\s*/>"#, "<PostFX value=\"0\" />"),
                     (#"<Lighting_FogVolumes\s+value="[^"]*"\s*/>"#, "<Lighting_FogVolumes value=\"false\" />"),
                     (#"<Shader_SSA\s+value="[^"]*"\s*/>"#, "<Shader_SSA value=\"false\" />")
-                ] + (canUseHighTex ? [] : [(#"<TextureQuality\s+value="[^"]*"\s*/>"#, "<TextureQuality value=\"0\" />")])
-                  + (!isLegacyTier ? [] : [
-                      (#"<ReflectionQuality\s+value="[^"]*"\s*/>"#, "<ReflectionQuality value=\"0\" />"),
-                      (#"<Reflection_MipBlur\s+value="[^"]*"\s*/>"#, "<Reflection_MipBlur value=\"false\" />"),
-                      (#"<ParticleQuality\s+value="[^"]*"\s*/>"#, "<ParticleQuality value=\"0\" />"),
-                      (#"<WaterQuality\s+value="[^"]*"\s*/>"#, "<WaterQuality value=\"0\" />")
-                  ])
-                  + (GameSettings.shared.shadowSharpness == .auto && isLegacyTier ? [(#"<ShadowQuality\s+value="[^"]*"\s*/>"#, "<ShadowQuality value=\"-1\" />")] : [])
-                  + (GameSettings.shared.grassQuality == .auto && isLegacyTier ? [(#"<GrassQuality\s+value="[^"]*"\s*/>"#, "<GrassQuality value=\"0\" />")] : [])
+                ]
+                if !canUseHighTex {
+                    replacements.append((#"<TextureQuality\s+value="[^"]*"\s*/>"#, "<TextureQuality value=\"0\" />"))
+                }
+                if isLegacyTier {
+                    replacements.append((#"<ReflectionQuality\s+value="[^"]*"\s*/>"#, "<ReflectionQuality value=\"0\" />"))
+                    replacements.append((#"<Reflection_MipBlur\s+value="[^"]*"\s*/>"#, "<Reflection_MipBlur value=\"false\" />"))
+                    replacements.append((#"<ParticleQuality\s+value="[^"]*"\s*/>"#, "<ParticleQuality value=\"0\" />"))
+                    replacements.append((#"<WaterQuality\s+value="[^"]*"\s*/>"#, "<WaterQuality value=\"0\" />"))
+                    if GameSettings.shared.shadowSharpness == .auto {
+                        replacements.append((#"<ShadowQuality\s+value="[^"]*"\s*/>"#, "<ShadowQuality value=\"-1\" />"))
+                    }
+                    if GameSettings.shared.grassQuality == .auto {
+                        replacements.append((#"<GrassQuality\s+value="[^"]*"\s*/>"#, "<GrassQuality value=\"0\" />"))
+                    }
+                }
                 for (pattern, repl) in replacements {
                     if let regex = try? NSRegularExpression(pattern: pattern) {
                         sanitized = regex.stringByReplacingMatches(in: sanitized, range: NSRange(sanitized.startIndex..., in: sanitized), withTemplate: repl)
