@@ -127,7 +127,7 @@ static bool nativeProcessHeadroom(uint64_t *headroom){
  *headroom=available;
  return true;
 }
-// Dynamically scale streaming headroom reserve and band to match 4 GB / 6 GB / 8 GB+ RAM tiers.
+// Dynamically scale streaming headroom reserve and band to match 3 GB / 4 GB sideload / 4-6 GB / 8 GB+ RAM tiers.
 static void pg_streaming_tier_params(uint64_t *reserveMB, uint64_t *bandMB) {
   uint64_t limit = processLimitMB;
   if (!limit) {
@@ -135,11 +135,13 @@ static void pg_streaming_tier_params(uint64_t *reserveMB, uint64_t *bandMB) {
     if (sysctlbyname("hw.memsize", &phys, &sz, NULL, 0) == 0) limit = phys >> 20;
   }
   if (limit > 0 && limit <= 2200) {
-    *reserveMB = 192; *bandMB = 96; // 3 GB (iPhone SE 2 / XR): tight headroom reserve so Prologue/world finishes under ~2 GB Jetsam
-  } else if (limit > 0 && limit <= 3200) {
-    *reserveMB = 256; *bandMB = 192; // 4 GB tier: maximize usable budget while keeping Jetsam margin
+    *reserveMB = 152; *bandMB = 72; // 3 GB tier (iPhone SE 2 / XR): tight margin so world finishes under ~2 GB Jetsam
+  } else if (limit > 0 && limit <= 2750) {
+    *reserveMB = 160; *bandMB = 80; // 4 GB sideload / Free-cert tier (~2.25-2.75 GB limit): prevent mid-city map LOD evictions
+  } else if (limit > 0 && limit <= 3400) {
+    *reserveMB = 208; *bandMB = 128; // 4 GB expanded / 6 GB Free-cert tier (~2.8-3.4 GB limit)
   } else if (limit > 0 && limit <= 4600) {
-    *reserveMB = 352; *bandMB = 192; // 6 GB / 4096 MB-limit tier: prevent mid-drive Jetsam spikes
+    *reserveMB = 320; *bandMB = 160; // 6 GB / 4096 MB-limit tier: prevent mid-drive Jetsam spikes
   } else {
     *reserveMB = 384; *bandMB = 256; // 8 GB+ / expanded-memory tier
   }
@@ -235,9 +237,9 @@ u64 pg_video_memory(u64 reported){
     if(effectiveLimit<=2150){
      if(mb<160)mb=160;
      if(mb>192)mb=192;
-    }else if(effectiveLimit<=2600){
+    }else if(effectiveLimit<=2750){
      if(mb<256)mb=256;
-     if(mb>320)mb=320;
+     if(mb>288)mb=288;
     }else if(effectiveLimit<=3400){
      if(mb<320)mb=320;
      if(mb>384)mb=384;
@@ -249,7 +251,8 @@ u64 pg_video_memory(u64 reported){
      if(mb>1024)mb=1024;
     }
    } else {
-    if(mb<1024)mb=1024;
+    uint64_t minCompressed = effectiveLimit <= 2750 ? 512 : effectiveLimit <= 3600 ? 768 : 1024;
+    if(mb<minCompressed)mb=minCompressed;
    }
    if(mb>2047)mb=2047;
   }

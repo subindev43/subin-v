@@ -48,17 +48,18 @@ enum GraphicsPreset: Int, CaseIterable {
                 "-vehicleVariety=0"
             ]
         }
+        let tightFreeTier = tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750
         let canHighTex = tier.supportsBCTextures || tier.processAllowanceMB >= 4800
-        let tex = (canHighTex && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let shadow = (tier.processAllowanceMB > 3400 && self == .max) ? 1 : (rawValue >= GraphicsPreset.balanced.rawValue ? 0 : -1)
-        let refl = rawValue >= GraphicsPreset.quality.rawValue ? 1 : 0
+        let tex = (canHighTex && !tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
+        let shadow = (tier.processAllowanceMB > 3400 && self == .max) ? 1 : (!tightFreeTier && rawValue >= GraphicsPreset.balanced.rawValue ? 0 : (tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue ? 0 : -1))
+        let refl = (!tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
         let particle = (self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
         let grass = (self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
         let (density, lod): (String, String)
         switch self {
         case .battery, .performance: (density, lod) = ("0", "0")
-        case .balanced: (density, lod) = ("0.1", "0.1")
-        case .quality, .ultra: (density, lod) = ("0.25", "0.35")
+        case .balanced: (density, lod) = (tightFreeTier ? "0" : "0.1", "0.1")
+        case .quality, .ultra: (density, lod) = (tightFreeTier ? "0.1" : "0.25", "0.35")
         case .max: (density, lod) = ("0.5", "0.6")
         }
         return [

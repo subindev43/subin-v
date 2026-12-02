@@ -482,9 +482,12 @@ void pg_assets_prewarm(void){
   }
 }
 static void pumpAssetHints(void){
-  // Demand reads still run; defer background hints when free headroom drops below 288 MiB.
+  // Demand reads still run; defer background hints when free headroom nears the tier's stop-grow band.
 #if !TARGET_OS_SIMULATOR
-  if(os_proc_available_memory()<288ull*1024*1024)return;
+  static uint64_t cachedLimitMB = 0;
+  if (!cachedLimitMB) cachedLimitMB = PGProcessMemoryLimitMB();
+  uint64_t minHintBytes = (cachedLimitMB > 0 && cachedLimitMB <= 2750) ? (240ull * 1024 * 1024) : (288ull * 1024 * 1024);
+  if(os_proc_available_memory()<minHintBytes)return;
 #endif
   PGAssetHint hint;
   while(pg_asset_hint_next(&normalHints,&lowHints,(unsigned)atomic_load(&activePrefetch),(unsigned)atomic_load(&activeSpeculative),16,4,&hint)){

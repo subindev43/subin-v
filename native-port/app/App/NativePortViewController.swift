@@ -525,14 +525,15 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         let presetLevel = bootedPreset.rawValue
         let tier = GameSettings.shared.tier
         let isLegacyTier = tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150)
-        let canUseHighTex = !isLegacyTier && (tier.supportsBCTextures || tier.processAllowanceMB >= 4800)
+        let isTightFreeTier = !isLegacyTier && (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750)
+        let canUseHighTex = !isLegacyTier && !isTightFreeTier && (tier.supportsBCTextures || tier.processAllowanceMB >= 4800)
         let texVal = (canUseHighTex && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let afVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 4 : 0
+        let afVal = (!isLegacyTier && !isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 4 : 0
         let lodVal = isLegacyTier ? "0.000000" : presetLevel >= GraphicsPreset.quality.rawValue ? "0.400000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
-        let densityVal = isLegacyTier ? "0.000000" : presetLevel >= GraphicsPreset.quality.rawValue ? "0.250000" : "0.100000"
-        let shadowVal = isLegacyTier ? -1 : (tier.processAllowanceMB > 3400 && presetLevel >= GraphicsPreset.max.rawValue) ? 1 : presetLevel >= GraphicsPreset.balanced.rawValue ? 0 : -1
-        let reflVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let reflMipBlur = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
+        let densityVal = isLegacyTier ? "0.000000" : isTightFreeTier ? (presetLevel >= GraphicsPreset.quality.rawValue ? "0.100000" : "0.000000") : presetLevel >= GraphicsPreset.quality.rawValue ? "0.250000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
+        let shadowVal = isLegacyTier ? -1 : (tier.processAllowanceMB > 3400 && presetLevel >= GraphicsPreset.max.rawValue) ? 1 : (!isTightFreeTier && presetLevel >= GraphicsPreset.balanced.rawValue) ? 0 : (isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 0 : -1
+        let reflVal = (!isLegacyTier && !isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
+        let reflMipBlur = (!isLegacyTier && !isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
         let fxaaVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
         let vsyncVal = 0
         let reqHeight = GameSettings.shared.renderHeight > 0 ? GameSettings.shared.renderHeight : bootedPreset.height
