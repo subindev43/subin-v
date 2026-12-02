@@ -92,7 +92,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return isOnline ? 2 : 3
         case .mode: return GameMode.allCases.count
-        case .graphics: return settings.tier.allowed.count + 7
+        case .graphics: return settings.tier.allowed.count + 10
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
@@ -248,6 +248,54 @@ final class SettingsViewController: UITableViewController {
                             guard let self else { return }
                             self.settings.upscaler = mode
                             self.upscalerChanged?()
+                            self.tableView.reloadSections([Section.graphics.rawValue], with: .none)
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 6 {
+                    content.text = L10n.text("Hiển thị mặt cỏ")
+                    content.secondaryText = L10n.text("Tắt cỏ 3D (0) để giảm tải cho máy yếu / 4 GB · Áp dụng khi vào lại game")
+                    let button = UIButton(type: .system)
+                    button.setTitle(settings.grassQuality.title + " ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.accessibilityLabel = L10n.text("Hiển thị mặt cỏ")
+                    button.menu = UIMenu(children: GrassQualityLevel.allCases.map { level in
+                        UIAction(title: level.title, state: level == settings.grassQuality ? .on : .off) { [weak self] _ in
+                            guard let self else { return }
+                            self.settings.grassQuality = level
+                            self.tableView.reloadSections([Section.graphics.rawValue], with: .none)
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 7 {
+                    content.text = L10n.text("Mật độ NPC & phương tiện")
+                    content.secondaryText = L10n.text("Chọn 0% - 10% - 20% - 50% - 100% (giảm % để tăng FPS & đỡ văng RAM) · Áp dụng khi vào lại")
+                    let button = UIButton(type: .system)
+                    button.setTitle(settings.populationDensity.title + " ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.accessibilityLabel = L10n.text("Mật độ NPC & phương tiện")
+                    button.menu = UIMenu(children: PopulationDensityLevel.allCases.map { level in
+                        UIAction(title: level.title, state: level == settings.populationDensity ? .on : .off) { [weak self] _ in
+                            guard let self else { return }
+                            self.settings.populationDensity = level
+                            self.tableView.reloadSections([Section.graphics.rawValue], with: .none)
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 8 {
+                    content.text = L10n.text("Độ nét cho bóng")
+                    content.secondaryText = L10n.text("Tắt bóng, Mờ nhẹ, Rõ nét hoặc Sắc nét tối đa · Áp dụng khi vào lại game")
+                    let button = UIButton(type: .system)
+                    button.setTitle(settings.shadowSharpness.title + " ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.accessibilityLabel = L10n.text("Độ nét cho bóng")
+                    button.menu = UIMenu(children: ShadowSharpnessLevel.allCases.map { level in
+                        UIAction(title: level.title, state: level == settings.shadowSharpness ? .on : .off) { [weak self] _ in
+                            guard let self else { return }
+                            self.settings.shadowSharpness = level
                             self.tableView.reloadSections([Section.graphics.rawValue], with: .none)
                         }
                     })
@@ -445,7 +493,7 @@ final class SettingsViewController: UITableViewController {
         }
         if indexPath.section == Section.files.rawValue { selectFileRow(fileRows[indexPath.row]); return }
         let presets = settings.tier.allowed
-        if indexPath.section == Section.graphics.rawValue, indexPath.row == presets.count + 6 {
+        if indexPath.section == Section.graphics.rawValue, indexPath.row == presets.count + 9 {
             let vc = ReShadeViewController()
             vc.onChanged = { [weak self] in
                 UIView.performWithoutAnimation { self?.tableView.reloadSections([Section.graphics.rawValue], with: .none) }

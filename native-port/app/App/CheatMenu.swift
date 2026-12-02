@@ -352,44 +352,45 @@ struct CheatMenuView: View {
                 }
             } else {
                 Spacer()
-                Button {
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        onOpenMapEditor?()
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "map.fill")
-                            .foregroundColor(NeonPalette.cyan)
-                        Text("Map Editor (.xml)")
-                            .font(.caption.bold())
-                            .foregroundColor(.white)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(NeonPalette.card)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.cyan.opacity(0.45), lineWidth: 1))
-                    .cornerRadius(10)
+            }
+
+            Button {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    onOpenMapEditor?()
                 }
-                Button {
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        onOpenMods?()
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "folder.fill.badge.gearshape")
-                            .foregroundColor(NeonPalette.amber)
-                        Text("Quản lý Mod")
-                            .font(.caption.bold())
-                            .foregroundColor(.white)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(NeonPalette.card)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.amber.opacity(0.45), lineWidth: 1))
-                    .cornerRadius(10)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "map.fill")
+                        .foregroundColor(NeonPalette.cyan)
+                    Text("Map Editor (.xml)")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(NeonPalette.card)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.cyan.opacity(0.45), lineWidth: 1))
+                .cornerRadius(10)
+            }
+            Button {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    onOpenMods?()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder.fill.badge.gearshape")
+                        .foregroundColor(NeonPalette.amber)
+                    Text("Quản lý Mod")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(NeonPalette.card)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.amber.opacity(0.45), lineWidth: 1))
+                .cornerRadius(10)
             }
 
             // Quick 1-tap tactical shortcuts

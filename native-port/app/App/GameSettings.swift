@@ -202,6 +202,42 @@ final class GameSettings {
         set { defaults.set(newValue.rawValue, forKey: "upscalerMode") }
     }
 
+    /// Grass rendering density (0..3, or -1 auto from preset). Level 0 strips extra 3D grass for weak/4 GB devices.
+    var grassQuality: GrassQualityLevel {
+        get {
+            guard defaults.object(forKey: "grassQualityLevel") != nil,
+                  let level = GrassQualityLevel(rawValue: defaults.integer(forKey: "grassQualityLevel")) else {
+                return .auto
+            }
+            return level
+        }
+        set { defaults.set(newValue.rawValue, forKey: "grassQualityLevel") }
+    }
+
+    /// Ambient NPC & traffic population density (0 / 10 / 20 / 50 / 100%, or -1 auto from preset).
+    var populationDensity: PopulationDensityLevel {
+        get {
+            guard defaults.object(forKey: "populationDensityLevel") != nil,
+                  let level = PopulationDensityLevel(rawValue: defaults.integer(forKey: "populationDensityLevel")) else {
+                return .auto
+            }
+            return level
+        }
+        set { defaults.set(newValue.rawValue, forKey: "populationDensityLevel") }
+    }
+
+    /// Shadow map resolution & edge sharpness (-1 off, 0 soft/low, 1 crisp high, 2 sharpest, or -2 auto).
+    var shadowSharpness: ShadowSharpnessLevel {
+        get {
+            guard defaults.object(forKey: "shadowSharpnessLevel") != nil,
+                  let level = ShadowSharpnessLevel(rawValue: defaults.integer(forKey: "shadowSharpnessLevel")) else {
+                return .auto
+            }
+            return level
+        }
+        set { defaults.set(newValue.rawValue, forKey: "shadowSharpnessLevel") }
+    }
+
     // Crash fallback: a launch that never reached a stable world is treated
     // as a memory kill, and the last preset that worked is restored.
     private var bootPending: Bool {

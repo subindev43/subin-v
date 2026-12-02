@@ -112,9 +112,18 @@ enum MapXMLStore {
     static func isSupportedMapXML(at url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
-        let head = (try? handle.read(upToCount: 4096)) ?? Data()
-        let text = String(decoding: head, as: UTF8.self).lowercased()
-        return text.contains("<mapobject") || text.contains("<spoonerplacements") || (text.contains("<map") && text.contains("<objects"))
+        let head = (try? handle.read(upToCount: 65536)) ?? Data()
+        let encodings: [String.Encoding] = [.utf8, .utf16, .utf16LittleEndian, .utf16BigEndian]
+        for enc in encodings {
+            if let decoded = String(data: head, encoding: enc) {
+                let text = decoded.lowercased()
+                if text.contains("<mapobject") || text.contains("<spoonerplacements") || (text.contains("<map") && text.contains("<objects")) {
+                    return true
+                }
+            }
+        }
+        let lossy = String(decoding: head, as: UTF8.self).lowercased()
+        return lossy.contains("<mapobject") || lossy.contains("<spoonerplacements") || (lossy.contains("<map") && lossy.contains("<objects"))
     }
 
     /// Scans `Documents/mods` (prioritizing `mods/maps`) for enabled or `.disabled` Map Editor / Menyoo `.xml` files.

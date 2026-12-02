@@ -3,6 +3,104 @@ import Metal
 import UIKit
 import os
 
+enum GrassQualityLevel: Int, CaseIterable {
+    case auto = -1
+    case minimal = 0
+    case normal = 1
+    case high = 2
+    case ultra = 3
+
+    var title: String {
+        switch self {
+        case .auto: return L10n.text("Tự động (theo cấu hình)")
+        case .minimal: return L10n.text("Tắt cỏ 3D / Tối ưu máy yếu (0)")
+        case .normal: return L10n.text("Thấp / Vừa (1)")
+        case .high: return L10n.text("Cao (2)")
+        case .ultra: return L10n.text("Rất cao (3)")
+        }
+    }
+}
+
+enum PopulationDensityLevel: Int, CaseIterable {
+    case auto = -1
+    case p0 = 0
+    case p10 = 10
+    case p20 = 20
+    case p50 = 50
+    case p100 = 100
+
+    var title: String {
+        switch self {
+        case .auto: return L10n.text("Tự động (theo cấu hình)")
+        case .p0: return L10n.text("0% (Trống đường · Max FPS/RAM)")
+        case .p10: return L10n.text("10% (Rất thưa · Máy yếu)")
+        case .p20: return L10n.text("20% (Nhẹ)")
+        case .p50: return L10n.text("50% (Trung bình)")
+        case .p100: return L10n.text("100% (Đông đúc như PC)")
+        }
+    }
+
+    var cliValue: String {
+        switch self {
+        case .auto: return ""
+        case .p0: return "0"
+        case .p10: return "0.1"
+        case .p20: return "0.2"
+        case .p50: return "0.5"
+        case .p100: return "1"
+        }
+    }
+
+    var xmlValue: String {
+        switch self {
+        case .auto: return ""
+        case .p0: return "0.000000"
+        case .p10: return "0.100000"
+        case .p20: return "0.200000"
+        case .p50: return "0.500000"
+        case .p100: return "1.000000"
+        }
+    }
+}
+
+enum ShadowSharpnessLevel: Int, CaseIterable {
+    case auto = -2
+    case off = -1
+    case soft = 0
+    case sharp = 1
+    case ultraSharp = 2
+
+    var title: String {
+        switch self {
+        case .auto: return L10n.text("Tự động (theo cấu hình)")
+        case .off: return L10n.text("Tắt bóng (Max FPS / Máy yếu)")
+        case .soft: return L10n.text("Mờ / Cơ bản (Nhẹ)")
+        case .sharp: return L10n.text("Rõ nét (High · Cân bằng)")
+        case .ultraSharp: return L10n.text("Sắc nét tối đa (Crisp)")
+        }
+    }
+}
+
+struct ResolvedGraphicsProfile {
+    let isLegacyTier: Bool
+    let canHighTex: Bool
+    let textureQuality: Int
+    let anisotropicFiltering: Int
+    let shadowQuality: Int
+    let softShadows: Int
+    let shadowDistance: String
+    let reflectionQuality: Int
+    let reflectionMipBlur: Bool
+    let particleQuality: Int
+    let grassQuality: Int
+    let fxaa: Bool
+    let densityCLI: String
+    let densityXML: String
+    let lodCLI: String
+    let lodXML: String
+    let signatureTag: String
+}
+
 /// Graphics presets. The engine reads quality settings once at boot; only the
 /// resolution can change while it runs.
 enum GraphicsPreset: Int, CaseIterable {
@@ -28,58 +126,128 @@ enum GraphicsPreset: Int, CaseIterable {
          L10n.text("2160p (4K) · chi tiết đồ họa tối đa (Native 4K)")][rawValue]
     }
 
+    /// Resolves unified engine CLI flags and settings.xml values including player overrides.
+    func resolvedProfile(for tier: DeviceTier, settings: GameSettings = .shared) -> ResolvedGraphicsProfile {
+        let isLegacyTier = tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150)
+        let tightFreeTier = !isLegacyTier && (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750)
+        let canHighTex = !isLegacyTier && !tightFreeTier && (tier.supportsBCTextures || tier.processAllowanceMB >= 4800)
+
+        let tex = (canHighTex && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
+        let af = (!isLegacyTier && !tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 4 : 0
+        let refl = (!isLegacyTier && !tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
+        let particle = (!isLegacyTier && self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
+        let fxaa = !isLegacyTier && rawValue >= GraphicsPreset.quality.rawValue
+
+        let baseGrass = (!isLegacyTier && self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
+        let grass = settings.grassQuality == .auto ? baseGrass : settings.grassQuality.rawValue
+
+        let baseShadow: Int
+        if isLegacyTier { baseShadow = -1 }
+        else if tier.processAllowanceMB > 3400 && self == .max { baseShadow = 1 }
+        else if !tightFreeTier && rawValue >= GraphicsPreset.balanced.rawValue { baseShadow = 0 }
+        else if tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue { baseShadow = 0 }
+        else { baseShadow = -1 }
+
+        let shadow: Int
+        let softShadows: Int
+        let shadowDistance: String
+        switch settings.shadowSharpness {
+        case .auto:
+            shadow = baseShadow
+            softShadows = 0
+            shadowDistance = "1.000000"
+        case .off:
+            shadow = -1
+            softShadows = 0
+            shadowDistance = "1.000000"
+        case .soft:
+            shadow = 0
+            softShadows = 0
+            shadowDistance = "1.000000"
+        case .sharp:
+            shadow = 1
+            softShadows = 1
+            shadowDistance = "1.250000"
+        case .ultraSharp:
+            shadow = 2
+            softShadows = 0
+            shadowDistance = "1.500000"
+        }
+
+        let baseDensityCLI: String
+        let baseDensityXML: String
+        let lodCLI: String
+        let lodXML: String
+        if isLegacyTier {
+            baseDensityCLI = "0"; baseDensityXML = "0.000000"
+            lodCLI = "0"; lodXML = "0.000000"
+        } else {
+            switch self {
+            case .battery, .performance:
+                baseDensityCLI = "0"; baseDensityXML = "0.000000"
+                lodCLI = "0"; lodXML = "0.000000"
+            case .balanced:
+                baseDensityCLI = tightFreeTier ? "0" : "0.1"
+                baseDensityXML = tightFreeTier ? "0.000000" : "0.100000"
+                lodCLI = "0.1"; lodXML = "0.100000"
+            case .quality, .ultra:
+                baseDensityCLI = tightFreeTier ? "0.1" : "0.25"
+                baseDensityXML = tightFreeTier ? "0.100000" : "0.250000"
+                lodCLI = "0.35"; lodXML = "0.400000"
+            case .max:
+                baseDensityCLI = "0.5"; baseDensityXML = "0.500000"
+                lodCLI = "0.6"; lodXML = "0.600000"
+            }
+        }
+
+        let densityCLI = settings.populationDensity == .auto ? baseDensityCLI : settings.populationDensity.cliValue
+        let densityXML = settings.populationDensity == .auto ? baseDensityXML : settings.populationDensity.xmlValue
+        let sig = "g\(grass)-d\(densityCLI)-s\(shadow)-\(softShadows)"
+
+        return ResolvedGraphicsProfile(
+            isLegacyTier: isLegacyTier,
+            canHighTex: canHighTex,
+            textureQuality: tex,
+            anisotropicFiltering: af,
+            shadowQuality: shadow,
+            softShadows: softShadows,
+            shadowDistance: shadowDistance,
+            reflectionQuality: refl,
+            reflectionMipBlur: refl > 0,
+            particleQuality: particle,
+            grassQuality: grass,
+            fxaa: fxaa,
+            densityCLI: densityCLI,
+            densityXML: densityXML,
+            lodCLI: lodCLI,
+            lodXML: lodXML,
+            signatureTag: sig
+        )
+    }
+
     /// Engine command-line options. Always override GPU Level-0 auto-detection
     /// (`Default Selected Level 0 for GPU` forces TextureQuality=2 / GrassQuality=1 / ShadowQuality=1)
     /// while keeping shaderQuality pinned to 1 for Metal.
-    func engineOptions(for tier: DeviceTier) -> [String] {
-        if tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150) {
-            return [
-                "-shaderQuality=1",
-                "-textureQuality=0",
-                "-shadowQuality=-1",
-                "-reflectionQuality=0",
-                "-particleQuality=0",
-                "-grassQuality=0",
-                "-cityDensity=0",
-                "-lodScale=0",
-                "-pedLodBias=0",
-                "-vehicleLodBias=0",
-                "-pedVariety=0",
-                "-vehicleVariety=0"
-            ]
-        }
-        let tightFreeTier = tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750
-        let canHighTex = tier.supportsBCTextures || tier.processAllowanceMB >= 4800
-        let tex = (canHighTex && !tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let shadow = (tier.processAllowanceMB > 3400 && self == .max) ? 1 : (!tightFreeTier && rawValue >= GraphicsPreset.balanced.rawValue ? 0 : (tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue ? 0 : -1))
-        let refl = (!tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let particle = (self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
-        let grass = (self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
-        let (density, lod): (String, String)
-        switch self {
-        case .battery, .performance: (density, lod) = ("0", "0")
-        case .balanced: (density, lod) = (tightFreeTier ? "0" : "0.1", "0.1")
-        case .quality, .ultra: (density, lod) = (tightFreeTier ? "0.1" : "0.25", "0.35")
-        case .max: (density, lod) = ("0.5", "0.6")
-        }
+    func engineOptions(for tier: DeviceTier, settings: GameSettings = .shared) -> [String] {
+        let p = resolvedProfile(for: tier, settings: settings)
         return [
             "-shaderQuality=1",
-            "-textureQuality=\(tex)",
-            "-shadowQuality=\(shadow)",
-            "-reflectionQuality=\(refl)",
-            "-particleQuality=\(particle)",
-            "-grassQuality=\(grass)",
-            "-cityDensity=\(density)",
-            "-lodScale=\(lod)",
+            "-textureQuality=\(p.textureQuality)",
+            "-shadowQuality=\(p.shadowQuality)",
+            "-reflectionQuality=\(p.reflectionQuality)",
+            "-particleQuality=\(p.particleQuality)",
+            "-grassQuality=\(p.grassQuality)",
+            "-cityDensity=\(p.densityCLI)",
+            "-lodScale=\(p.lodCLI)",
             "-pedLodBias=0",
             "-vehicleLodBias=0",
-            "-pedVariety=\(density)",
-            "-vehicleVariety=\(density)"
+            "-pedVariety=\(p.densityCLI)",
+            "-vehicleVariety=\(p.densityCLI)"
         ]
     }
 
     var engineOptions: [String] {
-        engineOptions(for: DeviceTier.probe())
+        engineOptions(for: DeviceTier.probe(), settings: .shared)
     }
 }
 
@@ -217,7 +385,7 @@ enum GraphicsConfiguration {
         let requestedHeight = settings.renderHeight > 0 ? settings.renderHeight : preset.height
         let safeHeight = min(requestedHeight, settings.tier.maximumRenderHeight)
         let (width, height) = size(for: preset, renderHeight: safeHeight, screen: screen, matchScreenShape: settings.matchScreenShape)
-        let options = preset.engineOptions(for: settings.tier)
+        let options = preset.engineOptions(for: settings.tier, settings: settings)
         var pointers = options.map { strdup($0) }
         defer { pointers.forEach { free($0) } }
         pointers.withUnsafeMutableBufferPointer { buffer in

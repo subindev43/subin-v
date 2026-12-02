@@ -524,17 +524,21 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         // applied in GTA V's Pause Menu while sanitizing options that crash Metal (ShaderQuality != 1, MSAA, TXAA, DoF).
         let presetLevel = bootedPreset.rawValue
         let tier = GameSettings.shared.tier
-        let isLegacyTier = tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150)
-        let isTightFreeTier = !isLegacyTier && (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750)
-        let canUseHighTex = !isLegacyTier && !isTightFreeTier && (tier.supportsBCTextures || tier.processAllowanceMB >= 4800)
-        let texVal = (canUseHighTex && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let afVal = (!isLegacyTier && !isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 4 : 0
-        let lodVal = isLegacyTier ? "0.000000" : presetLevel >= GraphicsPreset.quality.rawValue ? "0.400000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
-        let densityVal = isLegacyTier ? "0.000000" : isTightFreeTier ? (presetLevel >= GraphicsPreset.quality.rawValue ? "0.100000" : "0.000000") : presetLevel >= GraphicsPreset.quality.rawValue ? "0.250000" : presetLevel >= GraphicsPreset.balanced.rawValue ? "0.100000" : "0.000000"
-        let shadowVal = isLegacyTier ? -1 : (tier.processAllowanceMB > 3400 && presetLevel >= GraphicsPreset.max.rawValue) ? 1 : (!isTightFreeTier && presetLevel >= GraphicsPreset.balanced.rawValue) ? 0 : (isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 0 : -1
-        let reflVal = (!isLegacyTier && !isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let reflMipBlur = (!isLegacyTier && !isTightFreeTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
-        let fxaaVal = (!isLegacyTier && presetLevel >= GraphicsPreset.quality.rawValue) ? "true" : "false"
+        let profile = bootedPreset.resolvedProfile(for: tier, settings: GameSettings.shared)
+        let isLegacyTier = profile.isLegacyTier
+        let canUseHighTex = profile.canHighTex
+        let texVal = profile.textureQuality
+        let afVal = profile.anisotropicFiltering
+        let lodVal = profile.lodXML
+        let densityVal = profile.densityXML
+        let shadowVal = profile.shadowQuality
+        let softShadowsVal = profile.softShadows
+        let shadowDistVal = profile.shadowDistance
+        let reflVal = profile.reflectionQuality
+        let reflMipBlur = profile.reflectionMipBlur ? "true" : "false"
+        let grassVal = profile.grassQuality
+        let particleVal = profile.particleQuality
+        let fxaaVal = profile.fxaa ? "true" : "false"
         let vsyncVal = 0
         let reqHeight = GameSettings.shared.renderHeight > 0 ? GameSettings.shared.renderHeight : bootedPreset.height
         let safeHeight = min(reqHeight, tier.maximumRenderHeight)
@@ -544,7 +548,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
-        let launcherSig = "v5-\(presetLevel)-\(GameSettings.shared.frameRateCap)-\(cfgWidth)x\(cfgHeight)-\(texVal)-\(shadowVal)"
+        let launcherSig = "v6-\(presetLevel)-\(GameSettings.shared.frameRateCap)-\(cfgWidth)x\(cfgHeight)-\(texVal)-\(profile.signatureTag)"
         let lastLauncherSig = UserDefaults.standard.string(forKey: "lastLauncherSettingsSig")
         let launcherPresetChanged = lastLauncherSig != launcherSig
         let safeSettingsXml = """
@@ -567,14 +571,14 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             <MSAAQuality value="0" />
             <SamplingMode value="0" />
             <TextureQuality value="\(texVal)" />
-            <ParticleQuality value="0" />
+            <ParticleQuality value="\(particleVal)" />
             <WaterQuality value="0" />
-            <GrassQuality value="0" />
+            <GrassQuality value="\(grassVal)" />
             <ShaderQuality value="1" />
-            <Shadow_SoftShadows value="0" />
+            <Shadow_SoftShadows value="\(softShadowsVal)" />
             <UltraShadows_Enabled value="false" />
             <Shadow_ParticleShadows value="false" />
-            <Shadow_Distance value="1.000000" />
+            <Shadow_Distance value="\(shadowDistVal)" />
             <Shadow_LongShadows value="false" />
             <Shadow_SplitZStart value="0.930000" />
             <Shadow_SplitZEnd value="0.890000" />
@@ -643,13 +647,13 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     (#"<Shader_SSA\s+value="[^"]*"\s*/>"#, "<Shader_SSA value=\"false\" />")
                 ] + (canUseHighTex ? [] : [(#"<TextureQuality\s+value="[^"]*"\s*/>"#, "<TextureQuality value=\"0\" />")])
                   + (!isLegacyTier ? [] : [
-                      (#"<ShadowQuality\s+value="[^"]*"\s*/>"#, "<ShadowQuality value=\"-1\" />"),
                       (#"<ReflectionQuality\s+value="[^"]*"\s*/>"#, "<ReflectionQuality value=\"0\" />"),
                       (#"<Reflection_MipBlur\s+value="[^"]*"\s*/>"#, "<Reflection_MipBlur value=\"false\" />"),
-                      (#"<GrassQuality\s+value="[^"]*"\s*/>"#, "<GrassQuality value=\"0\" />"),
                       (#"<ParticleQuality\s+value="[^"]*"\s*/>"#, "<ParticleQuality value=\"0\" />"),
                       (#"<WaterQuality\s+value="[^"]*"\s*/>"#, "<WaterQuality value=\"0\" />")
                   ])
+                  + (GameSettings.shared.shadowSharpness == .auto && isLegacyTier ? [(#"<ShadowQuality\s+value="[^"]*"\s*/>"#, "<ShadowQuality value=\"-1\" />")] : [])
+                  + (GameSettings.shared.grassQuality == .auto && isLegacyTier ? [(#"<GrassQuality\s+value="[^"]*"\s*/>"#, "<GrassQuality value=\"0\" />")] : [])
                 for (pattern, repl) in replacements {
                     if let regex = try? NSRegularExpression(pattern: pattern) {
                         sanitized = regex.stringByReplacingMatches(in: sanitized, range: NSRange(sanitized.startIndex..., in: sanitized), withTemplate: repl)
