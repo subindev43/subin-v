@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def load(name):
     spec = importlib.util.spec_from_file_location(name, ROOT/'Scripts'/f'{name}.py')
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); return module
-c = load('prepare_online_c'); w = load('prepare_online_exports')
+c = load('prepare_online_c'); w = load('prepare_online_exports'); rpf = load('prepare_openiv_rpf')
 
 class OnlineTests(unittest.TestCase):
     def test_typed_calls_use_float_bits_and_reject_wrong_arity(self):
@@ -38,5 +38,11 @@ void w2c_game__emscripten_stack_restore(w2c_game*, u64);
         for n in [0,127,128,16384,0xffffffff,0xffffffffffffffff]:
             self.assertEqual(w.Reader(w.leb(n)).uint(),n)
         with self.assertRaises(ValueError): list(w.sections(b'bad'))
+    def test_openiv_rpf_patch_skips_open_and_none_aes(self):
+        src='\nvoid w2c_game_f1194(w2c_game* instance, u32 var_p0, u64 var_p1, u32 var_p2) {\n  FUNC_PROLOGUE;\n  w2c_game_f1190(instance, 0, var_p0);\n  FUNC_EPILOGUE;\n}\n'
+        patched = rpf.patch_source(src)
+        self.assertIn('0x4e45504fu', patched)
+        self.assertIn('0x0ffffff9u', patched)
+        self.assertEqual(rpf.patch_source(patched), patched)
 
 if __name__=='__main__': unittest.main()

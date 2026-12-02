@@ -1179,6 +1179,15 @@ static void pg_process_vehicle_spawn(w2c_game *instance) {
   pg_spawn_frames++;
   uint64_t previous = pg_enter_script(instance, true);
   MugoatValue reqArgs[1] = { mg_u32(model) };
+  if (pg_spawn_frames == 1 && !mg_call_u32(instance, "mp:IsModelInCdimage", reqArgs, 1)) {
+    pg_test_leave_script(instance, previous);
+    char msg[128];
+    snprintf(msg, sizeof msg, "Spawn vehicle: %s (0x%08X) is not in cdimage / DLC not loaded", pg_spawn_model_name, model);
+    pg_log(msg);
+    atomic_store(&pg_spawn_status, -1);
+    pthread_mutex_unlock(&pg_spawn_lock);
+    return;
+  }
   mg_call_void(instance, "mp:RequestModel", reqArgs, 1);
   MugoatValue loadedArgs[1] = { mg_u32(model) };
   if (!mg_call_u32(instance, "mp:HasModelLoaded", loadedArgs, 1)) {
