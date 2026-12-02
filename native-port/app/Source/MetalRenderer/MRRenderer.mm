@@ -202,10 +202,6 @@ struct Renderer {
 	std::atomic<uint32_t> pipesPending{0};
 	uint32_t pipesMade = 0;
 	std::mutex pipeLock;
-	id pipeArchive = nil;
-	NSString *pipeArchivePath = nil;
-	dispatch_queue_t pipeArchiveQueue = nil;
-	std::atomic<uint32_t> pipeArchiveAdded{0};
 
 	// queries
 	id<MTLBuffer> visibility;
@@ -1117,13 +1113,6 @@ static Pipe *getPipeline(Shader *vs, Shader *ps, Layout *lay) {
 	d.alphaToCoverageEnabled = bw && bw[0] && psi && std::find(psi->outputs.begin(), psi->outputs.end(), 0u) != psi->outputs.end();
 	d.inputPrimitiveTopology = topologyClass(R->topo);
 	if (R->topo == 1) logOnce("points", "Metal renderer: point-list draws (%s): shaders do not write a point size", pipe->label.c_str());
-	MTLRenderPipelineDescriptor *archiveDesc = nil;
-	if (@available(iOS 14.0, *)) {
-		if (R->pipeArchive) {
-			d.binaryArchives = @[(id<MTLBinaryArchive>)R->pipeArchive];
-			archiveDesc = [d copy];
-		}
-	}
 	R->pipesPending++; R->pipesMade++;
 	Renderer *r = R;
 	std::string label = pipe->label;
@@ -1133,20 +1122,6 @@ static Pipe *getPipeline(Shader *vs, Shader *ps, Layout *lay) {
 		pipe->state = s;
 		pipe->ready.store(true, std::memory_order_release);
 		r->pipesPending--;
-		if (@available(iOS 14.0, *)) {
-			if (s && archiveDesc && r->pipeArchive && r->pipeArchiveQueue) {
-				dispatch_async(r->pipeArchiveQueue, ^{
-					id<MTLBinaryArchive> arch = (id<MTLBinaryArchive>)r->pipeArchive;
-					NSError *archErr = nil;
-					if ([arch addRenderPipelineFunctionsWithDescriptor:archiveDesc error:&archErr]) {
-						uint32_t added = r->pipeArchiveAdded.fetch_add(1, std::memory_order_relaxed) + 1;
-						if ((added % 24u) == 0 && r->pipeArchivePath) {
-							[arch serializeToURL:[NSURL fileURLWithPath:r->pipeArchivePath] error:nil];
-						}
-					}
-				});
-			}
-		}
 	}];
 	return pipe;
 }
@@ -2793,33 +2768,12 @@ static bool setup() {
 	always.depthCompareFunction = MTLCompareFunctionAlways; always.depthWriteEnabled = YES;
 	R->dssCache[0xdeb7ull] = [R->device newDepthStencilStateWithDescriptor:always];
 	if (!R->blitPipe) { logf("Metal renderer: present pipeline failed: %s", error.localizedDescription.UTF8String); return false; }
-	if (@available(iOS 14.0, *)) {
-		NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
-		if (caches) {
-			R->pipeArchivePath = [caches stringByAppendingPathComponent:@"subin-pipes-v213.mtlarc"];
-			R->pipeArchiveQueue = dispatch_queue_create("subin.pipearchive", DISPATCH_QUEUE_SERIAL);
-			MTLBinaryArchiveDescriptor *ad = [MTLBinaryArchiveDescriptor new];
-			if ([NSFileManager.defaultManager fileExistsAtPath:R->pipeArchivePath]) {
-				ad.url = [NSURL fileURLWithPath:R->pipeArchivePath];
-			}
-			NSError *archErr = nil;
-			R->pipeArchive = [R->device newBinaryArchiveWithDescriptor:ad error:&archErr];
-			if (!R->pipeArchive && ad.url) {
-				ad.url = nil;
-				R->pipeArchive = [R->device newBinaryArchiveWithDescriptor:ad error:nil];
-			}
-		}
+	if (NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject) {
+		[NSFileManager.defaultManager removeItemAtPath:[caches stringByAppendingPathComponent:@"subin-pipes-v213.mtlarc"] error:nil];
 	}
 	frameReportsInstall(R->device);
 	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *) {
 		rendererBackgrounded.store(true, std::memory_order_relaxed);
-		if (@available(iOS 14.0, *)) {
-			if (R && R->pipeArchive && R->pipeArchivePath && R->pipeArchiveQueue && R->pipeArchiveAdded.load(std::memory_order_relaxed) > 0) {
-				id<MTLBinaryArchive> arch = (id<MTLBinaryArchive>)R->pipeArchive;
-				NSString *path = R->pipeArchivePath;
-				dispatch_async(R->pipeArchiveQueue, ^{ [arch serializeToURL:[NSURL fileURLWithPath:path] error:nil]; });
-			}
-		}
 	}];
 	[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *) {
 		rendererBackgrounded.store(false, std::memory_order_relaxed);
