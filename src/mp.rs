@@ -218,7 +218,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("RequestModel", "streaming_commands::CommandRequestModel(int)"),
     ("HasModelLoaded", "streaming_commands::HasModelLoaded(int)"),
     ("SetModelAsNoLongerNeeded", "streaming_commands::CommandMarkModelAsNoLongerNeeded(int)"),
-    ("IsModelInCdimage", "streaming_commands::IsModelInCdimage(int)"),
+    ("IsModelInCdimage", "streaming_commands::IsModelInCdImage(int)"),
     ("RequestCollisionAtPosn", "streaming_commands::RequestCollisionAtPosn(rage::scrVector const&)"),
     ("CreateObject", "object_commands::CommandCreateObject(int, rage::scrVector const&, bool, bool, bool)"),
     ("CreateObjectNoOffset", "object_commands::CommandCreateObjectNoOffset(int, rage::scrVector const&, bool, bool, bool)"),
