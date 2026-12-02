@@ -121,3 +121,45 @@ bool PGSpawnVehicle(const char *modelName);
 int PGSpawnVehicleStatus(void);
 void PGEmergencyExitVehicle(int mode);
 void PGForceSkipScene(void);
+
+typedef struct {
+  int32_t kind;          // 0 = Prop/Object, 1 = Vehicle, 2 = Ped
+  uint32_t modelHash;
+  float x, y, z;
+  float rx, ry, rz;      // Euler degrees (order 2)
+  float qx, qy, qz, qw;
+  bool useQuaternion;
+  bool frozen;
+  bool dynamic;
+  bool hasCollision;
+  bool visible;
+  bool invincible;
+  int32_t primaryColor;   // -1 = default
+  int32_t secondaryColor; // -1 = default
+  uint32_t weaponHash;    // 0 = none
+  int32_t lodDist;        // 0 = default
+} PGMapEntitySpec;
+
+typedef struct {
+  int32_t state;          // 0 idle, 1 loading/spawning, 2 loaded
+  int32_t total;
+  int32_t spawned;
+  int32_t skipped;
+  int32_t activeEntities;
+  int32_t lastEditedHandle;
+  int32_t lastEditedKind;
+  float lastX, lastY, lastZ;
+  float lastRX, lastRY, lastRZ;
+  bool lastFrozen;
+} PGMapStatus;
+
+bool PGMapLoadBegin(const char *mapName, int32_t expectedCount);
+bool PGMapLoadAppend(const PGMapEntitySpec *items, int32_t count);
+void PGMapLoadCommit(void);
+void PGMapUnloadAll(void);
+void PGMapTeleportTo(float x, float y, float z);
+bool PGMapSpawnEditorItem(const PGMapEntitySpec *item, bool inFrontOfPlayer, float forwardDist);
+bool PGMapEditLastEntity(float dx, float dy, float dz, float drx, float dry, float drz, int32_t frozenState, bool placeOnGround, bool deleteEntity);
+PGMapStatus PGMapGetStatus(void);
+bool PGGetPlayerPosition(float *outX, float *outY, float *outZ, float *outHeading);
+uint32_t PGJoaatHash(const char *key);

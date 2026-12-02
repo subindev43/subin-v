@@ -142,6 +142,7 @@ struct CheatMenuView: View {
     let onApply: (String, CheatInputMode) -> Void
     var onSpawnVehicle: ((String) -> Void)? = nil
     var onOpenMods: (() -> Void)? = nil
+    var onOpenMapEditor: (() -> Void)? = nil
 
     private let categories = ["Tất cả", "Nhân vật", "Phương tiện", "Chiến đấu", "Thế giới"]
 
@@ -351,6 +352,25 @@ struct CheatMenuView: View {
                 }
             } else {
                 Spacer()
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        onOpenMapEditor?()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "map.fill")
+                            .foregroundColor(NeonPalette.cyan)
+                        Text("Map Editor (.xml)")
+                            .font(.caption.bold())
+                            .foregroundColor(.white)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(NeonPalette.card)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.cyan.opacity(0.45), lineWidth: 1))
+                    .cornerRadius(10)
+                }
                 Button {
                     dismiss()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {

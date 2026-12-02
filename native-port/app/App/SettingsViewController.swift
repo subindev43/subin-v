@@ -17,6 +17,7 @@ final class SettingsViewController: UITableViewController {
     var gameModeChanged: (() -> Void)?
     var openCheat: (() -> Void)?
     var openMods: (() -> Void)?
+    var openMapEditor: (() -> Void)?
     var openSaves: (() -> Void)?
 
     private enum Section: Int, CaseIterable { case cheat, mode, graphics, controls, gyro, files, device }
@@ -89,7 +90,7 @@ final class SettingsViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch Section(rawValue: section)! {
-        case .cheat: return isOnline ? 1 : 2
+        case .cheat: return isOnline ? 2 : 3
         case .mode: return GameMode.allCases.count
         case .graphics: return settings.tier.allowed.count + 7
         case .controls: return 12
@@ -144,8 +145,13 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: indexPath.section)! {
         case .cheat:
             if isOnline {
-                content.text = L10n.text("Quản lý Mod riêng biệt")
-                content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục SUBIN V/mods")
+                if indexPath.row == 0 {
+                    content.text = L10n.text("Quản lý Mod riêng biệt")
+                    content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục SUBIN V/mods")
+                } else {
+                    content.text = L10n.text("Map Editor & Mod Map (.xml)")
+                    content.secondaryText = L10n.text("Nạp/Gỡ map .xml (tích hợp sẵn không cần ScriptHookV) & đặt vật thể")
+                }
                 cell.accessoryType = .disclosureIndicator
                 cell.selectionStyle = .default
             } else if indexPath.row == 0 {
@@ -153,9 +159,14 @@ final class SettingsViewController: UITableViewController {
                 content.secondaryText = L10n.text("Kích hoạt bất tử, full vũ khí, gọi xe cộ, máy bay, đổi thời tiết...")
                 cell.accessoryType = .disclosureIndicator
                 cell.selectionStyle = .default
-            } else {
+            } else if indexPath.row == 1 {
                 content.text = L10n.text("Quản lý Mod riêng biệt")
                 content.secondaryText = L10n.text("Xem danh sách tệp mod, giải nén zip và quản lý thư mục SUBIN V/mods")
+                cell.accessoryType = .disclosureIndicator
+                cell.selectionStyle = .default
+            } else {
+                content.text = L10n.text("Map Editor & Mod Map (.xml)")
+                content.secondaryText = L10n.text("Nạp/Gỡ map .xml (tích hợp sẵn không cần ScriptHookV) & đặt vật thể")
                 cell.accessoryType = .disclosureIndicator
                 cell.selectionStyle = .default
             }
@@ -400,11 +411,17 @@ final class SettingsViewController: UITableViewController {
         tableView.deselectRow(at: indexPath, animated: true)
         if indexPath.section == Section.cheat.rawValue {
             if isOnline {
-                if let openMods { openMods() } else { showModManager() }
+                if indexPath.row == 0 {
+                    if let openMods { openMods() } else { showModManager() }
+                } else {
+                    if let openMapEditor { openMapEditor() } else { showMapEditor() }
+                }
             } else if indexPath.row == 0 {
                 openCheat?()
-            } else {
+            } else if indexPath.row == 1 {
                 if let openMods { openMods() } else { showModManager() }
+            } else {
+                if let openMapEditor { openMapEditor() } else { showMapEditor() }
             }
             return
         }
@@ -644,6 +661,18 @@ final class SettingsViewController: UITableViewController {
     }
     private func showModManager() {
         let vc = ModManagerViewController(engineRunning: engineRunning)
+        if let nav = navigationController {
+            nav.pushViewController(vc, animated: true)
+        } else {
+            let nav = UINavigationController(rootViewController: vc)
+            Theme.styleNavigation(nav)
+            nav.modalPresentationStyle = .formSheet
+            present(nav, animated: true)
+        }
+    }
+
+    private func showMapEditor() {
+        let vc = MapEditorViewController(engineRunning: engineRunning)
         if let nav = navigationController {
             nav.pushViewController(vc, animated: true)
         } else {

@@ -91,6 +91,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var padProof: PGPadState?
     private var lastGameStatus: UInt32 = 999
     private var worldReadyAt: CFTimeInterval?
+    private var mapAutoLoaded = false
     private var tiltNeutral: Double?
     private var tiltSince: CFTimeInterval?
     private var tiltSmoothed: Double = 0
@@ -381,6 +382,17 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             PGSetTargetingMode(Int32(GameSettings.shared.targetingMode))
             if worldReadyAt == nil { worldReadyAt = CACurrentMediaTime() }
             GameSettings.shared.markBootStable()
+            if !mapAutoLoaded, let rel = MapXMLStore.autoLoadRelativePath, !rel.isEmpty {
+                mapAutoLoaded = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                    let docs = MapXMLStore.scanMaps()
+                    if let doc = docs.first(where: { $0.isEnabled && MapXMLStore.relativePath(of: $0.url) == rel }) {
+                        if MapXMLStore.loadIntoEngine(doc) {
+                            self?.append("MAP_EDITOR: auto-loaded \(doc.name) (\(doc.items.count) items)")
+                        }
+                    }
+                }
+            }
         }
         if line == "WORLD_READY", healthTimer == nil {
             // Every 10 s: physical RAM, process usage, OS headroom and game-file reads.
@@ -1345,6 +1357,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             mods.spawnHandler = { [weak self] model in self?.spawnVehicle(model) }
             controller.navigationController?.pushViewController(mods, animated: true)
         }
+        controller.openMapEditor = { [weak controller, weak self] in
+            guard let self, let controller else { return }
+            let editor = MapEditorViewController(engineRunning: self.engineStarted)
+            controller.navigationController?.pushViewController(editor, animated: true)
+        }
         controller.openSaves = { [weak controller, weak self] in
             guard let self, let controller else { return }
             let saves = SaveViewController(engineRunning: self.engineStarted)
@@ -1360,6 +1377,15 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         touchControls.reset()
         let vc = ModManagerViewController(engineRunning: engineStarted)
         vc.spawnHandler = { [weak self] model in self?.spawnVehicle(model) }
+        let navigation = UINavigationController(rootViewController: vc)
+        Theme.styleNavigation(navigation)
+        present(navigation, animated: true)
+    }
+
+    private func showMapEditor() {
+        guard presentedViewController == nil else { return }
+        touchControls.reset()
+        let vc = MapEditorViewController(engineRunning: engineStarted)
         let navigation = UINavigationController(rootViewController: vc)
         Theme.styleNavigation(navigation)
         present(navigation, animated: true)
@@ -1405,6 +1431,14 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                     presented.dismiss(animated: true) { [weak self] in self?.showModManager() }
                 } else {
                     self.showModManager()
+                }
+            },
+            onOpenMapEditor: { [weak self] in
+                guard let self else { return }
+                if let presented = self.presentedViewController {
+                    presented.dismiss(animated: true) { [weak self] in self?.showMapEditor() }
+                } else {
+                    self.showMapEditor()
                 }
             }
         )

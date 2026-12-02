@@ -88,7 +88,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return 5 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod, ReShade PC
+        case 0: return 6 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod, ReShade PC, Map Editor
         case 1: return max(1, modFiles.count) // Tệp mod đã cài
         case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count // Gọi xe (Custom + Add-ons + Mặc định)
         default: return 0
@@ -142,6 +142,21 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 cell.detailTextLabel?.text = rs.activeININame.map { "Đang dùng: \($0)" } ?? rs.preset.title
                 cell.imageView?.image = UIImage(systemName: "camera.filters")
                 cell.imageView?.tintColor = Theme.neonPurple
+                cell.accessoryType = .disclosureIndicator
+                return cell
+            }
+            if indexPath.row == 5 {
+                let st = PGMapGetStatus()
+                cell.textLabel?.text = L10n.text("Map Editor & Mod Map (.xml)")
+                if st.activeEntities > 0 {
+                    cell.detailTextLabel?.text = "Đang nạp '\(MapXMLStore.activeMapName ?? "Map")': \(st.activeEntities) vật thể"
+                } else if let auto = MapXMLStore.autoLoadRelativePath {
+                    cell.detailTextLabel?.text = "Tự nạp: \((auto as NSString).lastPathComponent)"
+                } else {
+                    cell.detailTextLabel?.text = L10n.text("Nạp/Gỡ Map Editor & Menyoo .xml · Không cần ScriptHookV")
+                }
+                cell.imageView?.image = UIImage(systemName: "map.fill")
+                cell.imageView?.tintColor = Theme.ok
                 cell.accessoryType = .disclosureIndicator
                 return cell
             }
@@ -225,6 +240,13 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
             } else if indexPath.row == 4 {
                 let vc = ReShadeViewController()
                 vc.onChanged = { [weak self] in self?.tableView.reloadRows(at: [IndexPath(row: 4, section: 0)], with: .none) }
+                if let nav = navigationController {
+                    nav.pushViewController(vc, animated: true)
+                } else {
+                    present(UINavigationController(rootViewController: vc), animated: true)
+                }
+            } else if indexPath.row == 5 {
+                let vc = MapEditorViewController(engineRunning: engineRunning)
                 if let nav = navigationController {
                     nav.pushViewController(vc, animated: true)
                 } else {
@@ -319,6 +341,14 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                         } else {
                             rejected.append("\(url.lastPathComponent): \(error.localizedDescription)")
                         }
+                    }
+                } else if ext == "xml", MapXMLStore.isSupportedMapXML(at: url) {
+                    let target = MapXMLStore.mapsDirectory.appendingPathComponent(url.lastPathComponent)
+                    try? fm.removeItem(at: target)
+                    if (try? fm.copyItem(at: url, to: target)) != nil {
+                        copiedCount += 1
+                    } else {
+                        rejected.append(url.lastPathComponent)
                     }
                 } else {
                     let target = destDir.appendingPathComponent(url.lastPathComponent)

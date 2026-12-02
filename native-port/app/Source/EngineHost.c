@@ -1256,6 +1256,494 @@ static void pg_process_vehicle_spawn(w2c_game *instance) {
   pthread_mutex_unlock(&pg_spawn_lock);
 }
 
+uint32_t PGJoaatHash(const char *key) {
+  return key ? pg_joaat(key) : 0;
+}
+
+bool PGGetPlayerPosition(float *outX, float *outY, float *outZ, float *outHeading) {
+  if (!atomic_load(&inputBlock)) return false;
+  const uint8_t *m = (const uint8_t *)(void *)env.memory.data;
+  uint64_t size = env.memory.size, info = 0, ped = 0;
+  if (!m || !pg_context_u64(m, size, 20159720, &info) || !info ||
+      !pg_context_u64(m, size, info + 8, &ped) || !ped || ped > size - 160) return false;
+  float x = 0, y = 0, z = 0, fwdX = 0, fwdY = 1;
+  if (!pg_context_f32(m, size, ped + 144, &x) ||
+      !pg_context_f32(m, size, ped + 148, &y) ||
+      !pg_context_f32(m, size, ped + 152, &z)) return false;
+  (void)pg_context_f32(m, size, ped + 112, &fwdX);
+  (void)pg_context_f32(m, size, ped + 116, &fwdY);
+  if (outX) *outX = x;
+  if (outY) *outY = y;
+  if (outZ) *outZ = z;
+  if (outHeading) {
+    float deg = atan2f(-fwdX, fwdY) * 57.2957795f;
+    if (deg < 0.0f) deg += 360.0f;
+    *outHeading = deg;
+  }
+  return true;
+}
+
+typedef struct {
+  int32_t handle;
+  int32_t kind;
+} PGMapSpawnedRef;
+
+typedef struct {
+  bool active;
+  PGMapEntitySpec spec;
+  bool inFrontOfPlayer;
+  float forwardDist;
+  int framesWaited;
+} PGMapEditorSpawnReq;
+
+typedef struct {
+  bool active;
+  float dx, dy, dz;
+  float drx, dry, drz;
+  int32_t frozenState; // -1 unchanged, 0 unfreeze, 1 freeze
+  bool placeOnGround;
+  bool deleteEntity;
+} PGMapEditReq;
+
+static pthread_mutex_t pg_map_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t pg_map_scratch = 0;
+static PGMapEntitySpec *pg_map_queue = NULL;
+static int32_t pg_map_queue_count = 0;
+static int32_t pg_map_queue_cap = 0;
+static int32_t pg_map_cursor = 0;
+static bool pg_map_committed = false;
+static bool pg_map_unload_req = false;
+static char pg_map_name[128] = "";
+
+#define PG_MAP_MAX_TRACKED 4096
+static PGMapSpawnedRef pg_map_spawned[PG_MAP_MAX_TRACKED];
+static int32_t pg_map_spawned_count = 0;
+
+static PGMapStatus pg_map_status_cache = {0};
+static int32_t pg_map_model_wait_frames = 0;
+static uint32_t pg_map_waiting_hash = 0;
+
+static bool pg_map_tp_req = false;
+static float pg_map_tp_x = 0, pg_map_tp_y = 0, pg_map_tp_z = 0;
+static PGMapEditorSpawnReq pg_map_editor_spawn = {0};
+static PGMapEditReq pg_map_edit_req = {0};
+
+static void pg_map_delete_handle(w2c_game *instance, int32_t handle, int32_t kind) {
+  if (!handle || !pg_map_scratch) return;
+  MugoatValue existsArg[1] = { mg_u32((uint32_t)handle) };
+  if (!mg_call_u32(instance, "mp:DoesEntityExist", existsArg, 1)) return;
+  MugoatValue missionArg[3] = { mg_u32((uint32_t)handle), mg_u32(1), mg_u32(1) };
+  mg_call_void(instance, "mp:SetEntityAsMissionEntity", missionArg, 3);
+  int32_t *ref = pg_pointer(&env, pg_map_scratch + 64, 4);
+  *ref = handle;
+  MugoatValue delArg[1] = { mg_u64(pg_map_scratch + 64) };
+  if (kind == 1) mg_call_void(instance, "mp:DeleteVehicle", delArg, 1);
+  else if (kind == 2) mg_call_void(instance, "mp:DeletePed", delArg, 1);
+  else mg_call_void(instance, "mp:DeleteObject", delArg, 1);
+  if (mg_call_u32(instance, "mp:DoesEntityExist", existsArg, 1)) {
+    *ref = handle;
+    mg_call_void(instance, "mp:DeleteEntity", delArg, 1);
+  }
+}
+
+static int32_t pg_map_spawn_one(w2c_game *instance, const PGMapEntitySpec *s) {
+  if (!s || !s->modelHash || !pg_map_scratch) return 0;
+  float *pos = pg_pointer(&env, pg_map_scratch, 24);
+  pos[0] = s->x; pos[1] = 0.0f; pos[2] = s->y; pos[3] = 0.0f; pos[4] = s->z; pos[5] = 0.0f;
+  MugoatValue colPos[1] = { mg_u64(pg_map_scratch) };
+  mg_call_void(instance, "mp:RequestCollisionAtPosn", colPos, 1);
+
+  int32_t ent = 0;
+  if (s->kind == 1) {
+    MugoatValue vArgs[6] = { mg_u32(s->modelHash), mg_u64(pg_map_scratch), mg_f32(s->rz), mg_u32(0), mg_u32(1), mg_u32(0) };
+    ent = (int32_t)mg_call_u32(instance, "mp:CreateVehicle", vArgs, 6);
+  } else if (s->kind == 2) {
+    MugoatValue pArgs[6] = { mg_u32(4), mg_u32(s->modelHash), mg_u64(pg_map_scratch), mg_f32(s->rz), mg_u32(0), mg_u32(1) };
+    ent = (int32_t)mg_call_u32(instance, "mp:CreatePed", pArgs, 6);
+    if (ent) {
+      MugoatValue blk[2] = { mg_u32((uint32_t)ent), mg_u32(1) };
+      mg_call_void(instance, "mp:SetBlockingOfNonTemporaryEvents", blk, 2);
+      if (s->weaponHash) {
+        MugoatValue wArgs[5] = { mg_u32((uint32_t)ent), mg_u32(s->weaponHash), mg_u32(120), mg_u32(0), mg_u32(1) };
+        mg_call_void(instance, "mp:GiveWeaponToPed", wArgs, 5);
+      }
+    }
+  } else {
+    MugoatValue oArgs[5] = { mg_u32(s->modelHash), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(1), mg_u32(s->dynamic ? 1 : 0) };
+    ent = (int32_t)mg_call_u32(instance, "mp:CreateObjectNoOffset", oArgs, 5);
+    if (!ent) {
+      ent = (int32_t)mg_call_u32(instance, "mp:CreateObject", oArgs, 5);
+    }
+  }
+  if (!ent) return 0;
+
+  MugoatValue coordArgs[5] = { mg_u32((uint32_t)ent), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(0) };
+  mg_call_void(instance, "mp:SetEntityCoordsNoOffset", coordArgs, 5);
+  if (s->useQuaternion) {
+    MugoatValue qArgs[5] = { mg_u32((uint32_t)ent), mg_f32(s->qx), mg_f32(s->qy), mg_f32(s->qz), mg_f32(s->qw) };
+    mg_call_void(instance, "mp:SetEntityQuaternion", qArgs, 5);
+  } else {
+    float *rot = pg_pointer(&env, pg_map_scratch + 32, 24);
+    rot[0] = s->rx; rot[1] = 0.0f; rot[2] = s->ry; rot[3] = 0.0f; rot[4] = s->rz; rot[5] = 0.0f;
+    MugoatValue rArgs[4] = { mg_u32((uint32_t)ent), mg_u64(pg_map_scratch + 32), mg_u32(2), mg_u32(1) };
+    mg_call_void(instance, "mp:SetEntityRotation", rArgs, 4);
+  }
+  if (s->kind == 0) {
+    MugoatValue dynArg[2] = { mg_u32((uint32_t)ent), mg_u32(s->dynamic ? 1 : 0) };
+    mg_call_void(instance, "mp:SetEntityDynamic", dynArg, 2);
+  }
+  MugoatValue frzArg[2] = { mg_u32((uint32_t)ent), mg_u32(s->frozen ? 1 : 0) };
+  mg_call_void(instance, "mp:FreezeEntityPosition", frzArg, 2);
+  if (!s->hasCollision) {
+    MugoatValue colArg[3] = { mg_u32((uint32_t)ent), mg_u32(0), mg_u32(0) };
+    mg_call_void(instance, "mp:SetEntityCollision", colArg, 3);
+  }
+  if (!s->visible) {
+    MugoatValue visArg[3] = { mg_u32((uint32_t)ent), mg_u32(0), mg_u32(0) };
+    mg_call_void(instance, "mp:SetEntityVisible", visArg, 3);
+  }
+  if (s->invincible) {
+    MugoatValue invArg[2] = { mg_u32((uint32_t)ent), mg_u32(1) };
+    mg_call_void(instance, "mp:SetEntityInvincible", invArg, 2);
+  }
+  if (s->kind == 1 && (s->primaryColor >= 0 || s->secondaryColor >= 0)) {
+    int32_t c1 = s->primaryColor >= 0 ? s->primaryColor : 0;
+    int32_t c2 = s->secondaryColor >= 0 ? s->secondaryColor : 0;
+    MugoatValue clrArg[3] = { mg_u32((uint32_t)ent), mg_u32((uint32_t)c1), mg_u32((uint32_t)c2) };
+    mg_call_void(instance, "mp:SetVehicleColour", clrArg, 3);
+  }
+  if (s->lodDist > 0) {
+    MugoatValue lodArg[2] = { mg_u32((uint32_t)ent), mg_u32((uint32_t)s->lodDist) };
+    mg_call_void(instance, "mp:SetEntityLodDist", lodArg, 2);
+  }
+  MugoatValue misArg[3] = { mg_u32((uint32_t)ent), mg_u32(1), mg_u32(1) };
+  mg_call_void(instance, "mp:SetEntityAsMissionEntity", misArg, 3);
+  return ent;
+}
+
+bool PGMapLoadBegin(const char *mapName, int32_t expectedCount) {
+  pthread_mutex_lock(&pg_map_lock);
+  free(pg_map_queue);
+  pg_map_queue = NULL;
+  pg_map_queue_count = 0;
+  pg_map_queue_cap = expectedCount > 0 ? (expectedCount > 8192 ? 8192 : expectedCount) : 64;
+  pg_map_queue = (PGMapEntitySpec *)calloc((size_t)pg_map_queue_cap, sizeof(PGMapEntitySpec));
+  pg_map_cursor = 0;
+  pg_map_committed = false;
+  pg_map_unload_req = (pg_map_spawned_count > 0);
+  pg_map_model_wait_frames = 0;
+  pg_map_waiting_hash = 0;
+  snprintf(pg_map_name, sizeof pg_map_name, "%s", mapName ? mapName : "map");
+  pg_map_status_cache.state = 1;
+  pg_map_status_cache.total = 0;
+  pg_map_status_cache.spawned = 0;
+  pg_map_status_cache.skipped = 0;
+  pthread_mutex_unlock(&pg_map_lock);
+  return pg_map_queue != NULL;
+}
+
+bool PGMapLoadAppend(const PGMapEntitySpec *items, int32_t count) {
+  if (!items || count <= 0) return true;
+  pthread_mutex_lock(&pg_map_lock);
+  if (pg_map_queue_count + count > pg_map_queue_cap) {
+    int32_t newCap = pg_map_queue_cap ? pg_map_queue_cap * 2 : 128;
+    while (newCap < pg_map_queue_count + count) newCap *= 2;
+    if (newCap > 8192) newCap = 8192;
+    PGMapEntitySpec *grown = (PGMapEntitySpec *)realloc(pg_map_queue, (size_t)newCap * sizeof(PGMapEntitySpec));
+    if (!grown) { pthread_mutex_unlock(&pg_map_lock); return false; }
+    pg_map_queue = grown;
+    pg_map_queue_cap = newCap;
+  }
+  int32_t room = pg_map_queue_cap - pg_map_queue_count;
+  int32_t take = count < room ? count : room;
+  if (take > 0) {
+    memcpy(pg_map_queue + pg_map_queue_count, items, (size_t)take * sizeof(PGMapEntitySpec));
+    pg_map_queue_count += take;
+  }
+  pg_map_status_cache.total = pg_map_queue_count;
+  pthread_mutex_unlock(&pg_map_lock);
+  return true;
+}
+
+void PGMapLoadCommit(void) {
+  pthread_mutex_lock(&pg_map_lock);
+  pg_map_committed = true;
+  pg_map_status_cache.total = pg_map_queue_count;
+  if (pg_map_queue_count == 0) pg_map_status_cache.state = 0;
+  pthread_mutex_unlock(&pg_map_lock);
+  char msg[192];
+  snprintf(msg, sizeof msg, "MapLoader: Queued %d entities from '%s'", pg_map_queue_count, pg_map_name);
+  pg_log(msg);
+}
+
+void PGMapUnloadAll(void) {
+  pthread_mutex_lock(&pg_map_lock);
+  free(pg_map_queue);
+  pg_map_queue = NULL;
+  pg_map_queue_count = 0;
+  pg_map_queue_cap = 0;
+  pg_map_cursor = 0;
+  pg_map_committed = false;
+  pg_map_unload_req = true;
+  pg_map_waiting_hash = 0;
+  pg_map_model_wait_frames = 0;
+  pg_map_status_cache.state = 0;
+  pg_map_status_cache.total = 0;
+  pg_map_status_cache.spawned = 0;
+  pg_map_status_cache.skipped = 0;
+  pg_map_status_cache.lastEditedHandle = 0;
+  pthread_mutex_unlock(&pg_map_lock);
+  pg_log("MapLoader: Unload all map entities requested");
+}
+
+void PGMapTeleportTo(float x, float y, float z) {
+  pthread_mutex_lock(&pg_map_lock);
+  pg_map_tp_req = true;
+  pg_map_tp_x = x; pg_map_tp_y = y; pg_map_tp_z = z;
+  pthread_mutex_unlock(&pg_map_lock);
+}
+
+bool PGMapSpawnEditorItem(const PGMapEntitySpec *item, bool inFrontOfPlayer, float forwardDist) {
+  if (!item || !item->modelHash) return false;
+  pthread_mutex_lock(&pg_map_lock);
+  if (pg_map_editor_spawn.active) {
+    pthread_mutex_unlock(&pg_map_lock);
+    return false;
+  }
+  pg_map_editor_spawn.active = true;
+  pg_map_editor_spawn.spec = *item;
+  pg_map_editor_spawn.inFrontOfPlayer = inFrontOfPlayer;
+  pg_map_editor_spawn.forwardDist = forwardDist > 0.5f ? forwardDist : 4.0f;
+  pg_map_editor_spawn.framesWaited = 0;
+  pthread_mutex_unlock(&pg_map_lock);
+  return true;
+}
+
+bool PGMapEditLastEntity(float dx, float dy, float dz, float drx, float dry, float drz, int32_t frozenState, bool placeOnGround, bool deleteEntity) {
+  pthread_mutex_lock(&pg_map_lock);
+  if (!pg_map_status_cache.lastEditedHandle) {
+    pthread_mutex_unlock(&pg_map_lock);
+    return false;
+  }
+  pg_map_edit_req.active = true;
+  pg_map_edit_req.dx = dx; pg_map_edit_req.dy = dy; pg_map_edit_req.dz = dz;
+  pg_map_edit_req.drx = drx; pg_map_edit_req.dry = dry; pg_map_edit_req.drz = drz;
+  pg_map_edit_req.frozenState = frozenState;
+  pg_map_edit_req.placeOnGround = placeOnGround;
+  pg_map_edit_req.deleteEntity = deleteEntity;
+  pthread_mutex_unlock(&pg_map_lock);
+  return true;
+}
+
+PGMapStatus PGMapGetStatus(void) {
+  pthread_mutex_lock(&pg_map_lock);
+  PGMapStatus copy = pg_map_status_cache;
+  pthread_mutex_unlock(&pg_map_lock);
+  return copy;
+}
+
+static void pg_process_map_ops(w2c_game *instance) {
+  if (!atomic_load(&inputBlock)) return;
+  pthread_mutex_lock(&pg_map_lock);
+  bool anyWork = pg_map_unload_req || pg_map_tp_req || pg_map_editor_spawn.active || pg_map_edit_req.active || (pg_map_committed && pg_map_cursor < pg_map_queue_count);
+  if (!anyWork) {
+    pthread_mutex_unlock(&pg_map_lock);
+    return;
+  }
+  if (!pg_map_scratch) pg_map_scratch = w2c_game_f100(instance, 128);
+  if (!pg_map_scratch) {
+    pthread_mutex_unlock(&pg_map_lock);
+    return;
+  }
+  uint64_t previous = pg_enter_script(instance, true);
+
+  if (pg_map_unload_req) {
+    int32_t deletedThisTick = 0;
+    while (pg_map_spawned_count > 0 && deletedThisTick < 64) {
+      PGMapSpawnedRef item = pg_map_spawned[--pg_map_spawned_count];
+      pg_map_delete_handle(instance, item.handle, item.kind);
+      deletedThisTick++;
+    }
+    pg_map_status_cache.activeEntities = pg_map_spawned_count;
+    if (pg_map_spawned_count == 0) {
+      pg_map_unload_req = false;
+      pg_map_status_cache.lastEditedHandle = 0;
+      pg_log("MapLoader: All spawned map entities removed.");
+    }
+    pg_test_leave_script(instance, previous);
+    pthread_mutex_unlock(&pg_map_lock);
+    return;
+  }
+
+  if (pg_map_tp_req) {
+    uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
+    if (ped) {
+      uint32_t target = ped;
+      MugoatValue inVeh[2] = { mg_u32(ped), mg_u32(0) };
+      if (mg_call_u32(instance, "mp:IsPedInAnyVehicle", inVeh, 2)) {
+        uint32_t veh = mg_call_u32(instance, "mp:GetVehiclePedIsIn", inVeh, 2);
+        if (veh) target = veh;
+      }
+      float *pos = pg_pointer(&env, pg_map_scratch, 24);
+      pos[0] = pg_map_tp_x; pos[1] = 0.0f; pos[2] = pg_map_tp_y; pos[3] = 0.0f; pos[4] = pg_map_tp_z + 1.0f; pos[5] = 0.0f;
+      MugoatValue colPos[1] = { mg_u64(pg_map_scratch) };
+      mg_call_void(instance, "mp:RequestCollisionAtPosn", colPos, 1);
+      MugoatValue tpArgs[5] = { mg_u32(target), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(0) };
+      mg_call_void(instance, "mp:SetEntityCoordsNoOffset", tpArgs, 5);
+    }
+    pg_map_tp_req = false;
+  }
+
+  if (pg_map_edit_req.active) {
+    int32_t h = pg_map_status_cache.lastEditedHandle;
+    MugoatValue ex[1] = { mg_u32((uint32_t)h) };
+    if (h && mg_call_u32(instance, "mp:DoesEntityExist", ex, 1)) {
+      if (pg_map_edit_req.deleteEntity) {
+        pg_map_delete_handle(instance, h, pg_map_status_cache.lastEditedKind);
+        for (int32_t i = 0; i < pg_map_spawned_count; i++) {
+          if (pg_map_spawned[i].handle == h) {
+            pg_map_spawned[i] = pg_map_spawned[--pg_map_spawned_count];
+            break;
+          }
+        }
+        pg_map_status_cache.activeEntities = pg_map_spawned_count;
+        pg_map_status_cache.lastEditedHandle = pg_map_spawned_count > 0 ? pg_map_spawned[pg_map_spawned_count - 1].handle : 0;
+        pg_map_status_cache.lastEditedKind = pg_map_spawned_count > 0 ? pg_map_spawned[pg_map_spawned_count - 1].kind : 0;
+      } else {
+        pg_map_status_cache.lastX += pg_map_edit_req.dx;
+        pg_map_status_cache.lastY += pg_map_edit_req.dy;
+        pg_map_status_cache.lastZ += pg_map_edit_req.dz;
+        pg_map_status_cache.lastRX += pg_map_edit_req.drx;
+        pg_map_status_cache.lastRY += pg_map_edit_req.dry;
+        pg_map_status_cache.lastRZ += pg_map_edit_req.drz;
+        float *pos = pg_pointer(&env, pg_map_scratch, 24);
+        pos[0] = pg_map_status_cache.lastX; pos[1] = 0.0f; pos[2] = pg_map_status_cache.lastY; pos[3] = 0.0f; pos[4] = pg_map_status_cache.lastZ; pos[5] = 0.0f;
+        MugoatValue coordArgs[5] = { mg_u32((uint32_t)h), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(0) };
+        mg_call_void(instance, "mp:SetEntityCoordsNoOffset", coordArgs, 5);
+        float *rot = pg_pointer(&env, pg_map_scratch + 32, 24);
+        rot[0] = pg_map_status_cache.lastRX; rot[1] = 0.0f; rot[2] = pg_map_status_cache.lastRY; rot[3] = 0.0f; rot[4] = pg_map_status_cache.lastRZ; rot[5] = 0.0f;
+        MugoatValue rotArgs[4] = { mg_u32((uint32_t)h), mg_u64(pg_map_scratch + 32), mg_u32(2), mg_u32(1) };
+        mg_call_void(instance, "mp:SetEntityRotation", rotArgs, 4);
+        if (pg_map_edit_req.placeOnGround && pg_map_status_cache.lastEditedKind == 0) {
+          MugoatValue gArg[1] = { mg_u32((uint32_t)h) };
+          mg_call_void(instance, "mp:PlaceObjectOnGroundProperly", gArg, 1);
+        }
+        if (pg_map_edit_req.frozenState >= 0) {
+          pg_map_status_cache.lastFrozen = (pg_map_edit_req.frozenState != 0);
+          MugoatValue fArg[2] = { mg_u32((uint32_t)h), mg_u32(pg_map_status_cache.lastFrozen ? 1 : 0) };
+          mg_call_void(instance, "mp:FreezeEntityPosition", fArg, 2);
+        }
+      }
+    } else {
+      pg_map_status_cache.lastEditedHandle = 0;
+    }
+    pg_map_edit_req.active = false;
+  }
+
+  if (pg_map_editor_spawn.active) {
+    uint32_t hash = pg_map_editor_spawn.spec.modelHash;
+    MugoatValue cdArg[1] = { mg_u32(hash) };
+    if (!mg_call_u32(instance, "mp:IsModelInCdimage", cdArg, 1)) {
+      pg_map_editor_spawn.active = false;
+    } else {
+      mg_call_void(instance, "mp:RequestModel", cdArg, 1);
+      if (mg_call_u32(instance, "mp:HasModelLoaded", cdArg, 1)) {
+        PGMapEntitySpec s = pg_map_editor_spawn.spec;
+        if (pg_map_editor_spawn.inFrontOfPlayer) {
+          float px = 0, py = 0, pz = 0, hdg = 0;
+          if (PGGetPlayerPosition(&px, &py, &pz, &hdg)) {
+            float rad = hdg * 0.0174532925f;
+            s.x = px - sinf(rad) * pg_map_editor_spawn.forwardDist;
+            s.y = py + cosf(rad) * pg_map_editor_spawn.forwardDist;
+            s.z = pz;
+            if (s.rz == 0.0f) s.rz = hdg;
+          }
+        }
+        int32_t ent = pg_map_spawn_one(instance, &s);
+        if (ent && pg_map_spawned_count < PG_MAP_MAX_TRACKED) {
+          pg_map_spawned[pg_map_spawned_count++] = (PGMapSpawnedRef){ ent, s.kind };
+          pg_map_status_cache.activeEntities = pg_map_spawned_count;
+          pg_map_status_cache.lastEditedHandle = ent;
+          pg_map_status_cache.lastEditedKind = s.kind;
+          pg_map_status_cache.lastX = s.x; pg_map_status_cache.lastY = s.y; pg_map_status_cache.lastZ = s.z;
+          pg_map_status_cache.lastRX = s.rx; pg_map_status_cache.lastRY = s.ry; pg_map_status_cache.lastRZ = s.rz;
+          pg_map_status_cache.lastFrozen = s.frozen;
+        }
+        mg_call_void(instance, "mp:SetModelAsNoLongerNeeded", cdArg, 1);
+        pg_map_editor_spawn.active = false;
+      } else if (++pg_map_editor_spawn.framesWaited > 240) {
+        pg_map_editor_spawn.active = false;
+      }
+    }
+  }
+
+  if (pg_map_committed && pg_map_cursor < pg_map_queue_count) {
+    int32_t spawnedNow = 0;
+    while (pg_map_cursor < pg_map_queue_count && spawnedNow < 8) {
+      PGMapEntitySpec *s = &pg_map_queue[pg_map_cursor];
+      MugoatValue mArg[1] = { mg_u32(s->modelHash) };
+      if (!s->modelHash || !mg_call_u32(instance, "mp:IsModelInCdimage", mArg, 1)) {
+        pg_map_status_cache.skipped++;
+        pg_map_cursor++;
+        pg_map_waiting_hash = 0;
+        pg_map_model_wait_frames = 0;
+        continue;
+      }
+      if (pg_map_waiting_hash != s->modelHash) {
+        pg_map_waiting_hash = s->modelHash;
+        pg_map_model_wait_frames = 0;
+        mg_call_void(instance, "mp:RequestModel", mArg, 1);
+      }
+      if (!mg_call_u32(instance, "mp:HasModelLoaded", mArg, 1)) {
+        if (++pg_map_model_wait_frames > 90) {
+          pg_map_status_cache.skipped++;
+          pg_map_cursor++;
+          pg_map_waiting_hash = 0;
+          pg_map_model_wait_frames = 0;
+          continue;
+        }
+        break;
+      }
+      if (pg_map_spawned_count < PG_MAP_MAX_TRACKED) {
+        int32_t ent = pg_map_spawn_one(instance, s);
+        if (ent) {
+          pg_map_spawned[pg_map_spawned_count++] = (PGMapSpawnedRef){ ent, s->kind };
+          pg_map_status_cache.spawned++;
+          pg_map_status_cache.activeEntities = pg_map_spawned_count;
+          spawnedNow++;
+        } else {
+          pg_map_status_cache.skipped++;
+        }
+      } else {
+        pg_map_status_cache.skipped++;
+      }
+      pg_map_cursor++;
+      // Release model only when next item uses a different model to avoid redundant streaming unload/reload
+      if (pg_map_cursor >= pg_map_queue_count || pg_map_queue[pg_map_cursor].modelHash != s->modelHash) {
+        mg_call_void(instance, "mp:SetModelAsNoLongerNeeded", mArg, 1);
+        pg_map_waiting_hash = 0;
+        pg_map_model_wait_frames = 0;
+      }
+    }
+    if (pg_map_cursor >= pg_map_queue_count) {
+      pg_map_status_cache.state = 2;
+      char doneMsg[192];
+      snprintf(doneMsg, sizeof doneMsg, "MapLoader: Finished '%s' (spawned %d, skipped %d, active %d)",
+               pg_map_name, pg_map_status_cache.spawned, pg_map_status_cache.skipped, pg_map_status_cache.activeEntities);
+      pg_log(doneMsg);
+      free(pg_map_queue);
+      pg_map_queue = NULL;
+      pg_map_queue_count = 0;
+      pg_map_queue_cap = 0;
+      pg_map_cursor = 0;
+      pg_map_committed = false;
+    }
+  }
+
+  pg_test_leave_script(instance, previous);
+  pthread_mutex_unlock(&pg_map_lock);
+}
+
 
 typedef struct { float x, y, z; const char *name; } PGHospital;
 static const PGHospital pg_hospitals[] = {
@@ -1689,6 +2177,7 @@ void pg_virtual_pad_apply(w2c_game *instance, uint64_t pad) {
     pg_apply_targeting_mode(instance);
     pg_keep_on_test_map(instance);
     pg_process_vehicle_spawn(instance);
+    pg_process_map_ops(instance);
     pg_process_vehicle_exit(instance);
     pg_process_force_skip_scene(instance);
     pg_process_player_respawn(instance);
