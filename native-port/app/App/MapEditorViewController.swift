@@ -311,8 +311,8 @@ final class MapEditorViewController: UITableViewController, UIDocumentPickerDele
                     return
                 }
                 self.lastTeleportTarget = doc.teleportTarget
-                if MapXMLStore.loadIntoEngine(doc) {
-                    self.tableView.reloadData()
+                if MapXMLStore.loadIntoEngine(doc, teleportOnFinish: true) {
+                    self.dismiss(animated: true)
                 } else {
                     self.showAlert(L10n.text("Không nạp được Map"), L10n.text("Tệp .xml không chứa vật thể hợp lệ."))
                 }

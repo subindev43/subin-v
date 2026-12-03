@@ -1339,6 +1339,9 @@ static uint32_t pg_map_waiting_hash = 0;
 
 static bool pg_map_tp_req = false;
 static float pg_map_tp_x = 0, pg_map_tp_y = 0, pg_map_tp_z = 0;
+static bool pg_map_auto_tp_on_done = false;
+static float pg_map_done_x = 0, pg_map_done_y = 0, pg_map_done_z = 0;
+static bool pg_map_loading_faded = false;
 static PGMapEditorSpawnReq pg_map_editor_spawn = {0};
 static PGMapEditReq pg_map_edit_req = {0};
 
@@ -1523,6 +1526,40 @@ void PGMapTeleportTo(float x, float y, float z) {
   pthread_mutex_unlock(&pg_map_lock);
 }
 
+void PGMapSetTeleportOnFinish(float x, float y, float z) {
+  pthread_mutex_lock(&pg_map_lock);
+  pg_map_auto_tp_on_done = true;
+  pg_map_done_x = x; pg_map_done_y = y; pg_map_done_z = z;
+  pthread_mutex_unlock(&pg_map_lock);
+}
+
+static void pg_map_teleport_player(w2c_game *instance, float x, float y, float z) {
+  uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
+  if (!ped || !pg_map_scratch) return;
+  uint32_t target = ped;
+  MugoatValue inVeh[2] = { mg_u32(ped), mg_u32(0) };
+  if (mg_call_u32(instance, "mp:IsPedInAnyVehicle", inVeh, 2)) {
+    uint32_t veh = mg_call_u32(instance, "mp:GetVehiclePedIsIn", inVeh, 2);
+    if (veh) target = veh;
+  }
+  float *pos = pg_pointer(&env, pg_map_scratch, 24);
+  pos[0] = x; pos[1] = 0.0f; pos[2] = y; pos[3] = 0.0f; pos[4] = z + 1.0f; pos[5] = 0.0f;
+  MugoatValue colPos[1] = { mg_u64(pg_map_scratch) };
+  mg_call_void(instance, "mp:RequestCollisionAtPosn", colPos, 1);
+  MugoatValue tpArgs[5] = { mg_u32(target), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(0) };
+  mg_call_void(instance, "mp:SetEntityCoordsNoOffset", tpArgs, 5);
+}
+
+static void pg_map_suppress_traffic(w2c_game *instance) {
+  MugoatValue z1[1] = { mg_f32(0.0f) };
+  MugoatValue z2[2] = { mg_f32(0.0f), mg_f32(0.0f) };
+  mg_call_void(instance, "mp:SetPedDensityMultiplierThisFrame", z1, 1);
+  mg_call_void(instance, "mp:SetScenarioPedDensityMultiplierThisFrame", z2, 2);
+  mg_call_void(instance, "mp:SetVehicleDensityMultiplierThisFrame", z1, 1);
+  mg_call_void(instance, "mp:SetRandomVehicleDensityMultiplierThisFrame", z1, 1);
+  mg_call_void(instance, "mp:SetParkedVehicleDensityMultiplierThisFrame", z1, 1);
+}
+
 bool PGMapSpawnEditorItem(const PGMapEntitySpec *item, bool inFrontOfPlayer, float forwardDist) {
   if (!item || !item->modelHash) return false;
   pthread_mutex_lock(&pg_map_lock);
@@ -1596,21 +1633,7 @@ static void pg_process_map_ops(w2c_game *instance) {
   }
 
   if (pg_map_tp_req) {
-    uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
-    if (ped) {
-      uint32_t target = ped;
-      MugoatValue inVeh[2] = { mg_u32(ped), mg_u32(0) };
-      if (mg_call_u32(instance, "mp:IsPedInAnyVehicle", inVeh, 2)) {
-        uint32_t veh = mg_call_u32(instance, "mp:GetVehiclePedIsIn", inVeh, 2);
-        if (veh) target = veh;
-      }
-      float *pos = pg_pointer(&env, pg_map_scratch, 24);
-      pos[0] = pg_map_tp_x; pos[1] = 0.0f; pos[2] = pg_map_tp_y; pos[3] = 0.0f; pos[4] = pg_map_tp_z + 1.0f; pos[5] = 0.0f;
-      MugoatValue colPos[1] = { mg_u64(pg_map_scratch) };
-      mg_call_void(instance, "mp:RequestCollisionAtPosn", colPos, 1);
-      MugoatValue tpArgs[5] = { mg_u32(target), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(0) };
-      mg_call_void(instance, "mp:SetEntityCoordsNoOffset", tpArgs, 5);
-    }
+    pg_map_teleport_player(instance, pg_map_tp_x, pg_map_tp_y, pg_map_tp_z);
     pg_map_tp_req = false;
   }
 
@@ -1698,8 +1721,20 @@ static void pg_process_map_ops(w2c_game *instance) {
   }
 
   if (pg_map_committed && pg_map_cursor < pg_map_queue_count) {
+    if (!pg_map_loading_faded) {
+      pg_map_loading_faded = true;
+      MugoatValue fadeOut[1] = { mg_u32(200) };
+      mg_call_void(instance, "mp:DoScreenFadeOut", fadeOut, 1);
+      uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
+      if (ped) {
+        MugoatValue frz[2] = { mg_u32(ped), mg_u32(1) };
+        mg_call_void(instance, "mp:FreezeEntityPosition", frz, 2);
+      }
+    }
+    pg_map_suppress_traffic(instance);
+
     int32_t spawnedNow = 0;
-    while (pg_map_cursor < pg_map_queue_count && spawnedNow < 2) {
+    while (pg_map_cursor < pg_map_queue_count && spawnedNow < 3) {
       PGMapEntitySpec *s = &pg_map_queue[pg_map_cursor];
       MugoatValue mArg[1] = { mg_u32(s->modelHash) };
       if (!s->modelHash || !mg_call_u32(instance, "mp:IsModelInCdimage", mArg, 1)) {
@@ -1738,6 +1773,12 @@ static void pg_process_map_ops(w2c_game *instance) {
         pg_map_status_cache.skipped++;
       }
       pg_map_cursor++;
+      if ((pg_map_cursor % 200) == 0) {
+        char progMsg[160];
+        snprintf(progMsg, sizeof progMsg, "MapLoader: progress %d/%d (hash 0x%08X)",
+                 pg_map_cursor, pg_map_queue_count, s->modelHash);
+        pg_log(progMsg);
+      }
       // Release model only when next item uses a different model to avoid redundant streaming unload/reload
       if (pg_map_cursor >= pg_map_queue_count || pg_map_queue[pg_map_cursor].modelHash != s->modelHash) {
         mg_call_void(instance, "mp:SetModelAsNoLongerNeeded", mArg, 1);
@@ -1747,6 +1788,20 @@ static void pg_process_map_ops(w2c_game *instance) {
     }
     if (pg_map_cursor >= pg_map_queue_count) {
       pg_map_status_cache.state = 2;
+      if (pg_map_auto_tp_on_done) {
+        pg_map_teleport_player(instance, pg_map_done_x, pg_map_done_y, pg_map_done_z);
+        pg_map_auto_tp_on_done = false;
+      }
+      uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
+      if (ped) {
+        MugoatValue frz[2] = { mg_u32(ped), mg_u32(0) };
+        mg_call_void(instance, "mp:FreezeEntityPosition", frz, 2);
+      }
+      if (pg_map_loading_faded) {
+        pg_map_loading_faded = false;
+        MugoatValue fadeIn[1] = { mg_u32(400) };
+        mg_call_void(instance, "mp:DoScreenFadeIn", fadeIn, 1);
+      }
       char doneMsg[192];
       snprintf(doneMsg, sizeof doneMsg, "MapLoader: Finished '%s' (spawned %d, skipped %d, active %d)",
                pg_map_name, pg_map_status_cache.spawned, pg_map_status_cache.skipped, pg_map_status_cache.activeEntities);

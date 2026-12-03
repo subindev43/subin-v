@@ -185,7 +185,7 @@ enum MapXMLStore {
         )
     }
 
-    static func loadIntoEngine(_ doc: ParsedMapDocument) -> Bool {
+    static func loadIntoEngine(_ doc: ParsedMapDocument, teleportOnFinish: Bool = false) -> Bool {
         guard !doc.items.isEmpty else { return false }
         let specs = doc.items.map { $0.toCSpec() }
         let ok = doc.name.withCString { PGMapLoadBegin($0, Int32(specs.count)) }
@@ -199,6 +199,9 @@ enum MapXMLStore {
                 PGMapLoadAppend(ptr.baseAddress, Int32(slice.count))
             }
             offset = end
+        }
+        if teleportOnFinish, let tp = doc.teleportTarget {
+            PGMapSetTeleportOnFinish(tp.x, tp.y, tp.z)
         }
         PGMapLoadCommit()
         activeMapName = doc.name

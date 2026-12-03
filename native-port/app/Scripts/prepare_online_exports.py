@@ -70,7 +70,7 @@ def prepare(wasm, commands):
     hooks = {key: names[name] for key, name in HOOKS.items()}
     tls = globals_['__tls_base']  # Fail rather than guessing the TLS global.
     wanted = {f'mp:{name}': (0, names[symbol]) for name, symbol in commands if symbol in names}
-    required = ['PlayerPedId', 'GetEntityCoords', 'CreatePed', 'CreateVehicle', 'CreateObject', 'CreateObjectNoOffset', 'RequestModel', 'HasModelLoaded', 'IsModelInCdimage', 'SetEntityCoordsNoOffset', 'SetEntityAsNoLongerNeeded']
+    required = ['PlayerPedId', 'GetEntityCoords', 'CreatePed', 'CreateVehicle', 'CreateObject', 'CreateObjectNoOffset', 'RequestModel', 'HasModelLoaded', 'IsModelInCdimage', 'SetEntityCoordsNoOffset', 'SetEntityAsNoLongerNeeded', 'DoScreenFadeIn', 'DoScreenFadeOut']
     for name in required:
         if 'mp:' + name not in wanted: raise ValueError('Missing required native ' + name)
     wanted['mugoat:tls-base'] = (3, tls)

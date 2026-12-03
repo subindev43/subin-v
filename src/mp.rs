@@ -266,6 +266,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("GetMissionFlag", "misc_commands::CommandGetMissionFlag()"),
     ("StopCutsceneImmediately", "cutscene_commands::CommandStopCutsceneImmediately()"),
     ("DoScreenFadeIn", "cam_commands::CommandDoScreenFadeIn(int)"),
+    ("DoScreenFadeOut", "cam_commands::CommandDoScreenFadeOut(int)"),
 ];
 
 const ACTIVE_THREAD_TLS: u64 = 3088;
