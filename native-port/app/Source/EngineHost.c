@@ -1433,6 +1433,11 @@ static int32_t pg_map_spawn_one(w2c_game *instance, const PGMapEntitySpec *s) {
   if (s->kind != 0) {
     MugoatValue misArg[3] = { mg_u32((uint32_t)ent), mg_u32(1), mg_u32(1) };
     mg_call_void(instance, "mp:SetEntityAsMissionEntity", misArg, 3);
+  } else {
+    int32_t *ref = pg_pointer(&env, pg_map_scratch + 64, 4);
+    *ref = ent;
+    MugoatValue relArg[1] = { mg_u64(pg_map_scratch + 64) };
+    mg_call_void(instance, "mp:SetEntityAsNoLongerNeeded", relArg, 1);
   }
   return ent;
 }
