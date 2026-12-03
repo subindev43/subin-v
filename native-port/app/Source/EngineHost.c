@@ -1383,7 +1383,7 @@ static int32_t pg_map_spawn_one(w2c_game *instance, const PGMapEntitySpec *s) {
       }
     }
   } else {
-    MugoatValue oArgs[5] = { mg_u32(s->modelHash), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(1), mg_u32(s->dynamic ? 1 : 0) };
+    MugoatValue oArgs[5] = { mg_u32(s->modelHash), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(s->dynamic ? 1 : 0) };
     ent = (int32_t)mg_call_u32(instance, "mp:CreateObjectNoOffset", oArgs, 5);
     if (!ent) {
       ent = (int32_t)mg_call_u32(instance, "mp:CreateObject", oArgs, 5);
@@ -1430,8 +1430,10 @@ static int32_t pg_map_spawn_one(w2c_game *instance, const PGMapEntitySpec *s) {
     MugoatValue lodArg[2] = { mg_u32((uint32_t)ent), mg_u32((uint32_t)s->lodDist) };
     mg_call_void(instance, "mp:SetEntityLodDist", lodArg, 2);
   }
-  MugoatValue misArg[3] = { mg_u32((uint32_t)ent), mg_u32(1), mg_u32(1) };
-  mg_call_void(instance, "mp:SetEntityAsMissionEntity", misArg, 3);
+  if (s->kind != 0) {
+    MugoatValue misArg[3] = { mg_u32((uint32_t)ent), mg_u32(1), mg_u32(1) };
+    mg_call_void(instance, "mp:SetEntityAsMissionEntity", misArg, 3);
+  }
   return ent;
 }
 

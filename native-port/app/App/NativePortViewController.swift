@@ -382,18 +382,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             PGSetTargetingMode(Int32(GameSettings.shared.targetingMode))
             if worldReadyAt == nil { worldReadyAt = CACurrentMediaTime() }
             GameSettings.shared.markBootStable()
-            if !mapAutoLoaded {
+            if !mapAutoLoaded, let rel = MapXMLStore.autoLoadRelativePath, !rel.isEmpty {
                 mapAutoLoaded = true
-                let rel = MapXMLStore.autoLoadRelativePath
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                     let docs = MapXMLStore.scanMaps()
-                    let targetDoc: ParsedMapDocument?
-                    if let rel = rel, !rel.isEmpty {
-                        targetDoc = docs.first(where: { $0.isEnabled && MapXMLStore.relativePath(of: $0.url) == rel })
-                    } else {
-                        targetDoc = docs.first(where: { $0.isEnabled })
-                    }
-                    if let doc = targetDoc {
+                    if let doc = docs.first(where: { $0.isEnabled && MapXMLStore.relativePath(of: $0.url) == rel }) {
                         if MapXMLStore.loadIntoEngine(doc) {
                             self?.appendLog("MAP_EDITOR: auto-loaded \(doc.name) (\(doc.items.count) items)")
                         }
