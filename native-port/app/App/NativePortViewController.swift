@@ -112,7 +112,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private func updateBootProgress(_ progress: Float, text: String) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            if self.bootCompleted && progress < 1.0 { return }
+            if self.bootCompleted { return }
             if self.bootLoadingOverlay == nil {
                 let ov = UIView(frame: self.view.bounds)
                 ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -173,6 +173,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                         ov.alpha = 0
                     } completion: { _ in
                         ov.isHidden = true
+                        ov.removeFromSuperview()
+                        self?.bootLoadingOverlay = nil
                     }
                 }
             }

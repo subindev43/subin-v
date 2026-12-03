@@ -173,7 +173,7 @@ enum ModRuntime {
         ("common/data/timecycle/w_snow.xml", "w_snow", "xml"),
         ("common/data/timecycle/w_snowlight.xml", "w_snowlight", "xml"),
         ("common/data/timecycle/w_thunder.xml", "w_thunder", "xml"),
-        ("x64/data/cdimages/scaleform_platform_pc.rpf", "scaleform_platform_pc", "rpf")
+        ("common/data/ui/frontend.xml", "frontend", "xml")
     ]
 
     private static func bundledLiteBetaOverrides(excluding existingLower: Set<String>) -> [(targetPath: String, fileURL: URL)] {

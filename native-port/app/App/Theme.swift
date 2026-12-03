@@ -65,7 +65,7 @@ enum Theme {
         )
 
         let imageView = UIImageView(image: UIImage(named: name))
-        imageView.contentMode = .scaleAspectFill
+        imageView.contentMode = name == "StartBackground" ? .scaleAspectFit : .scaleAspectFill
         imageView.clipsToBounds = true
         imageView.alpha = 0.95
 
@@ -110,7 +110,7 @@ enum Theme {
             horizontal: true
         )
         let imageView = UIImageView(image: UIImage(named: name))
-        imageView.contentMode = .scaleAspectFill
+        imageView.contentMode = name == "StartBackground" ? .scaleAspectFit : .scaleAspectFill
         imageView.clipsToBounds = true
         imageView.alpha = 0.45
 
