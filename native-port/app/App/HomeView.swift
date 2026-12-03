@@ -52,7 +52,7 @@ final class HomeView: UIView {
         title.font = Theme.display(19, .black)
         title.textColor = Theme.text
 
-        let badge = PaddedBadge(text: "ROSE NOIR · \(Theme.appVersion)", accent: Theme.accent)
+        let badge = PaddedBadge(text: "LITE · \(Theme.appVersion)", accent: Theme.accent)
         let titleStack = UIStackView(arrangedSubviews: [title, badge])
         titleStack.axis = .vertical
         titleStack.spacing = 2

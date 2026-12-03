@@ -90,6 +90,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var bootLoadingOverlay: UIView?
     private var bootProgressBar: UIProgressView?
     private var bootProgressLabel: UILabel?
+    private var bootCompleted = false
     private var mapLoadTimer: Timer?
     private var mapLoadingOverlay: UIView?
     private var mapLoadingLabel: UILabel?
@@ -111,6 +112,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private func updateBootProgress(_ progress: Float, text: String) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            if self.bootCompleted && progress < 1.0 { return }
             if self.bootLoadingOverlay == nil {
                 let ov = UIView(frame: self.view.bounds)
                 ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -162,6 +164,18 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             self.bootProgressBar?.setProgress(clamped, animated: true)
             let pct = Int((clamped * 100).rounded())
             self.bootProgressLabel?.text = "\(text) (\(pct)%)"
+            if clamped >= 1.0 && !self.bootCompleted {
+                self.bootCompleted = true
+                self.bootLoadingOverlay?.isUserInteractionEnabled = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    guard let ov = self?.bootLoadingOverlay else { return }
+                    UIView.animate(withDuration: 0.35) {
+                        ov.alpha = 0
+                    } completion: { _ in
+                        ov.isHidden = true
+                    }
+                }
+            }
         }
     }
 
@@ -499,9 +513,6 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         }
         if line == "WORLD_READY" || line.contains("\"label\":\"First frame\"") || line.contains("\"world\":true") {
             updateBootProgress(1.0, text: "Hoàn tất!")
-            if let ov = bootLoadingOverlay, !ov.isHidden {
-                UIView.animate(withDuration: 0.35) { ov.alpha = 0 } completion: { _ in ov.isHidden = true }
-            }
             diagnosticsOverlay?.isHidden = true
             UIView.animate(withDuration: 0.35) {
                 self.home.alpha = 0
