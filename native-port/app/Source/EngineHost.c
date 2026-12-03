@@ -1385,11 +1385,10 @@ static int32_t pg_map_spawn_one(w2c_game *instance, const PGMapEntitySpec *s) {
   } else {
     MugoatValue oArgs[5] = { mg_u32(s->modelHash), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(s->dynamic ? 1 : 0) };
     ent = (int32_t)mg_call_u32(instance, "mp:CreateObjectNoOffset", oArgs, 5);
-    if (!ent) {
-      ent = (int32_t)mg_call_u32(instance, "mp:CreateObject", oArgs, 5);
-    }
   }
   if (!ent) return 0;
+  MugoatValue exCheck[1] = { mg_u32((uint32_t)ent) };
+  if (!mg_call_u32(instance, "mp:DoesEntityExist", exCheck, 1)) return 0;
 
   MugoatValue coordArgs[5] = { mg_u32((uint32_t)ent), mg_u64(pg_map_scratch), mg_u32(0), mg_u32(0), mg_u32(0) };
   mg_call_void(instance, "mp:SetEntityCoordsNoOffset", coordArgs, 5);
@@ -1700,7 +1699,7 @@ static void pg_process_map_ops(w2c_game *instance) {
 
   if (pg_map_committed && pg_map_cursor < pg_map_queue_count) {
     int32_t spawnedNow = 0;
-    while (pg_map_cursor < pg_map_queue_count && spawnedNow < 8) {
+    while (pg_map_cursor < pg_map_queue_count && spawnedNow < 2) {
       PGMapEntitySpec *s = &pg_map_queue[pg_map_cursor];
       MugoatValue mArg[1] = { mg_u32(s->modelHash) };
       if (!s->modelHash || !mg_call_u32(instance, "mp:IsModelInCdimage", mArg, 1)) {
