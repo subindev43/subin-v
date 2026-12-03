@@ -87,6 +87,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var bootedMode: GameMode?
     private var stableTimer: Timer?
     private var healthTimer: Timer?
+    private var mapLoadTimer: Timer?
+    private var mapLoadingOverlay: UIView?
+    private var mapLoadingLabel: UILabel?
     private var lastHealth: [UInt64] = [0, 0, 0, 0, 0, 0, 0]
     private var padProof: PGPadState?
     private var lastGameStatus: UInt32 = 999
@@ -102,6 +105,47 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var proofInputSamples = 0
     private var proofInputActive = false
     private var hardwareKeys = Set<UIKeyboardHIDUsage>()
+    private func pollMapLoadingOverlay() {
+        let st = PGMapGetStatus()
+        if st.state == 1 {
+            if mapLoadingOverlay == nil {
+                let ov = UIView(frame: view.bounds)
+                ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                ov.backgroundColor = .black
+                ov.alpha = 0
+                let lbl = UILabel()
+                lbl.translatesAutoresizingMaskIntoConstraints = false
+                lbl.textColor = .white
+                lbl.font = .monospacedSystemFont(ofSize: 16, weight: .semibold)
+                lbl.textAlignment = .center
+                lbl.numberOfLines = 2
+                ov.addSubview(lbl)
+                NSLayoutConstraint.activate([
+                    lbl.centerXAnchor.constraint(equalTo: ov.centerXAnchor),
+                    lbl.centerYAnchor.constraint(equalTo: ov.centerYAnchor)
+                ])
+                view.addSubview(ov)
+                mapLoadingOverlay = ov
+                mapLoadingLabel = lbl
+            }
+            let done = Int(st.spawned + st.skipped)
+            let total = max(1, Int(st.total))
+            let pct = min(100, (done * 100) / total)
+            let name = MapXMLStore.activeMapName ?? "Map"
+            mapLoadingLabel?.text = "Đang tải \(name)...\n\(done) / \(total) (\(pct)%)"
+            if let ov = mapLoadingOverlay, ov.isHidden || ov.alpha < 1 {
+                ov.isHidden = false
+                UIView.animate(withDuration: 0.2) { ov.alpha = 1 }
+            }
+        } else if let ov = mapLoadingOverlay, !ov.isHidden {
+            UIView.animate(withDuration: 0.35) {
+                ov.alpha = 0
+            } completion: { _ in
+                if PGMapGetStatus().state != 1 { ov.isHidden = true }
+            }
+        }
+    }
+
     override var canBecomeFirstResponder: Bool { true }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -397,6 +441,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         if line == "WORLD_READY", healthTimer == nil {
             // Every 10 s: physical RAM, process usage, OS headroom and game-file reads.
             healthTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.logHealth() }
+            mapLoadTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in self?.pollMapLoadingOverlay() }
         }
         if line == "WORLD_READY" || line.contains("\"label\":\"First frame\"") || line.contains("\"world\":true") {
             diagnosticsOverlay?.isHidden = true

@@ -1723,8 +1723,6 @@ static void pg_process_map_ops(w2c_game *instance) {
   if (pg_map_committed && pg_map_cursor < pg_map_queue_count) {
     if (!pg_map_loading_faded) {
       pg_map_loading_faded = true;
-      MugoatValue fadeOut[1] = { mg_u32(200) };
-      mg_call_void(instance, "mp:DoScreenFadeOut", fadeOut, 1);
       uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
       if (ped) {
         MugoatValue frz[2] = { mg_u32(ped), mg_u32(1) };
@@ -1799,8 +1797,6 @@ static void pg_process_map_ops(w2c_game *instance) {
       }
       if (pg_map_loading_faded) {
         pg_map_loading_faded = false;
-        MugoatValue fadeIn[1] = { mg_u32(400) };
-        mg_call_void(instance, "mp:DoScreenFadeIn", fadeIn, 1);
       }
       char doneMsg[192];
       snprintf(doneMsg, sizeof doneMsg, "MapLoader: Finished '%s' (spawned %d, skipped %d, active %d)",
