@@ -10,47 +10,10 @@ struct CheatItem: Identifiable {
 }
 
 let CHEAT_LIST: [CheatItem] = [
-    // MARK: - Nhân vật (12)
-    CheatItem(code: "UNFREEZE", name: "Gỡ kẹt cảnh / Thoát Cutscene", desc: "Buộc thoát cutscene, mở khóa điều khiển và gỡ treo màn hình", category: "Nhân vật"),
-    CheatItem(code: "PAINKILLER", name: "Bất tử 5 phút", desc: "Không nhận sát thương trong 5 phút", category: "Nhân vật"),
-    CheatItem(code: "TURTLE", name: "Đầy Máu & Giáp", desc: "Hồi phục 100% máu, giáp và sửa xe", category: "Nhân vật"),
-    CheatItem(code: "TOOLUP", name: "Tất cả Vũ khí", desc: "Nhận full tất cả vũ khí và đạn", category: "Nhân vật"),
-    CheatItem(code: "LAWYERUP", name: "Xóa sao cảnh sát", desc: "Giảm mức độ truy nã về 0", category: "Nhân vật"),
-    CheatItem(code: "FUGITIVE", name: "Tăng 1 sao cảnh sát", desc: "Tăng thêm 1 cấp độ truy nã", category: "Nhân vật"),
-    CheatItem(code: "POWERUP", name: "Đầy kỹ năng", desc: "Nạp đầy thanh kỹ năng nhân vật", category: "Nhân vật"),
-    CheatItem(code: "CATCHME", name: "Chạy siêu nhanh", desc: "Tăng tốc độ di chuyển tối đa", category: "Nhân vật"),
-    CheatItem(code: "GOTGILLS", name: "Bơi siêu nhanh", desc: "Tăng tốc độ bơi dưới nước", category: "Nhân vật"),
-    CheatItem(code: "HOPTOIT", name: "Siêu nhảy", desc: "Nhảy cao gấp 10 lần bình thường", category: "Nhân vật"),
-    CheatItem(code: "SKYDIVE", name: "Trang bị Dù nhảy", desc: "Nhận dù để nhảy từ trên cao", category: "Nhân vật"),
-    CheatItem(code: "LIQUOR", name: "Chế độ say rượu", desc: "Đi đứng lảo đảo hiệu ứng say xỉn", category: "Nhân vật"),
-
-    // MARK: - Phương tiện (13)
-    CheatItem(code: "BUZZOFF", name: "Trực thăng Buzzard", desc: "Trực thăng chiến đấu có súng & tên lửa", category: "Phương tiện"),
-    CheatItem(code: "COMET", name: "Xe thể thao Comet", desc: "Xe Porsche 2 cửa siêu tốc", category: "Phương tiện"),
-    CheatItem(code: "RAPIDGT", name: "Xe đua Rapid GT", desc: "Xe thể thao cao cấp", category: "Phương tiện"),
-    CheatItem(code: "ROCKET", name: "Mô tô đua PCJ-600", desc: "Xe máy phân khối lớn tốc độ cao", category: "Phương tiện"),
-    CheatItem(code: "OFFROAD", name: "Xe cào cào Sanchez", desc: "Mô tô địa hình vượt đồi núi", category: "Phương tiện"),
-    CheatItem(code: "BANDIT", name: "Xe đạp BMX", desc: "Xe đạp biểu diễn nhào lộn", category: "Phương tiện"),
-    CheatItem(code: "BARNSTORM", name: "Máy bay Stunt Plane", desc: "Máy bay nhào lộn cánh quạt", category: "Phương tiện"),
-    CheatItem(code: "VINEWOOD", name: "Xe Limousine", desc: "Xe sang trọng kéo dài", category: "Phương tiện"),
-    CheatItem(code: "TRASHED", name: "Xe rác Trashmaster", desc: "Xe chở rác bọc thép húc xe khác", category: "Phương tiện"),
-    CheatItem(code: "DEATHCAR", name: "Xe bọc thép Duke O'Death", desc: "Xe cơ bắp chống đạn chống nổ cực mạnh", category: "Phương tiện"),
-    CheatItem(code: "BUBBLES", name: "Tàu ngầm Kraken", desc: "Tàu lặn khám phá đáy đại dương", category: "Phương tiện"),
-    CheatItem(code: "FLYSPRAY", name: "Máy bay Duster", desc: "Máy bay cánh quạt cổ điển", category: "Phương tiện"),
-    CheatItem(code: "EXTINCT", name: "Thủy phi cơ Dodo", desc: "Máy bay hạ cánh trên mặt nước", category: "Phương tiện"),
-
-    // MARK: - Chiến đấu (4)
-    CheatItem(code: "HOTHANDS", name: "Nắm đấm phát nổ", desc: "Đấm kẻ địch văng xa và phát nổ", category: "Chiến đấu"),
-    CheatItem(code: "INCENDIARY", name: "Đạn lửa", desc: "Bắn ra đạn thiêu đốt mục tiêu", category: "Chiến đấu"),
-    CheatItem(code: "HIGHEX", name: "Đạn nổ", desc: "Mỗi phát bắn tạo ra vụ nổ lớn", category: "Chiến đấu"),
-    CheatItem(code: "DEADEYE", name: "Làm chậm khi ngắm", desc: "Làm chậm thời gian khi giữ nút ngắm", category: "Chiến đấu"),
-
-    // MARK: - Thế giới (5)
-    CheatItem(code: "SKYFALL", name: "Rơi tự do từ trời", desc: "Thả nhân vật từ trên chín tầng mây", category: "Thế giới"),
-    CheatItem(code: "SLOWMO", name: "Làm chậm toàn game", desc: "Hiệu ứng slow-motion điện ảnh", category: "Thế giới"),
-    CheatItem(code: "FLOATER", name: "Trọng lực Mặt Trăng", desc: "Xe và người bay lơ lửng nhẹ", category: "Thế giới"),
-    CheatItem(code: "MAKEITRAIN", name: "Đổi thời tiết", desc: "Thay đổi nắng, mưa, bão sấm chớp", category: "Thế giới"),
-    CheatItem(code: "SNOW", name: "Tuyết rơi", desc: "Kích hoạt hiệu ứng tuyết rơi toàn map", category: "Thế giới")
+    CheatItem(code: "PAINKILLER", name: "Bất tử 5 phút", desc: "Không nhận sát thương trong 5 phút", category: "Lite"),
+    CheatItem(code: "TOOLUP", name: "Súng & Đạn đầy đủ", desc: "Nhận full tất cả vũ khí và đạn", category: "Lite"),
+    CheatItem(code: "TURTLE", name: "Máu & Giáp đầy", desc: "Hồi phục 100% máu, giáp và sửa xe", category: "Lite"),
+    CheatItem(code: "MAKEITRAIN", name: "Đổi Thời Tiết", desc: "Chuyển đổi nắng, mưa, bão sấm chớp", category: "Lite")
 ]
 
 struct SpawnerPreset: Identifiable {
@@ -357,25 +320,6 @@ struct CheatMenuView: View {
             Button {
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    onOpenMapEditor?()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "map.fill")
-                        .foregroundColor(NeonPalette.cyan)
-                    Text("Map Editor (.xml)")
-                        .font(.caption.bold())
-                        .foregroundColor(.white)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(NeonPalette.card)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.cyan.opacity(0.45), lineWidth: 1))
-                .cornerRadius(10)
-            }
-            Button {
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     onOpenMods?()
                 }
             } label: {
@@ -459,6 +403,30 @@ struct CheatMenuView: View {
                     .background(NeonPalette.card)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.stroke, lineWidth: 1))
                     .cornerRadius(10)
+                }
+
+                // Tùy chỉnh Giờ nhanh (Time of Day)
+                HStack(spacing: 6) {
+                    Text("Giờ:")
+                        .font(.caption.bold())
+                        .foregroundColor(NeonPalette.cyan)
+                    ForEach([(6, 0, "06:00 Sáng"), (12, 0, "12:00 Trưa"), (17, 30, "17:30 Chiều"), (22, 0, "22:00 Tối"), (2, 0, "02:00 Đêm")], id: \.2) { h, m, label in
+                        Button(label) {
+                            PGSetClockTime(Int32(h), Int32(m))
+                            withAnimation { toastMessage = "Đã chỉnh giờ: \(label)" }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                                withAnimation { if toastMessage?.contains(label) == true { toastMessage = nil } }
+                            }
+                        }
+                        .font(.caption2.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(NeonPalette.cyan.opacity(0.35), lineWidth: 1))
+                        .cornerRadius(8)
+                    }
+                    Spacer()
                 }
 
                 ScrollView {

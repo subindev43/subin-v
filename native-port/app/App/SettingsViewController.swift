@@ -90,8 +90,8 @@ final class SettingsViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch Section(rawValue: section)! {
-        case .cheat: return isOnline ? 2 : 3
-        case .mode: return GameMode.allCases.count
+        case .cheat: return 2
+        case .mode: return 1
         case .graphics: return settings.tier.allowed.count + 10
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
@@ -243,7 +243,7 @@ final class SettingsViewController: UITableViewController {
                     button.setTitle(settings.upscaler.title + " ▾", for: .normal)
                     button.showsMenuAsPrimaryAction = true
                     button.accessibilityLabel = L10n.text("Upscaler")
-                    button.menu = UIMenu(children: UpscalerMode.allCases.map { mode in
+                    button.menu = UIMenu(children: UpscalerMode.allCases.filter { $0 != .metalFX }.map { mode in
                         UIAction(title: mode.title, state: mode == settings.upscaler ? .on : .off) { [weak self] _ in
                             guard let self else { return }
                             self.settings.upscaler = mode

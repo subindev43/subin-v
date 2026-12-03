@@ -1339,6 +1339,8 @@ static uint32_t pg_map_waiting_hash = 0;
 
 static bool pg_map_tp_req = false;
 static float pg_map_tp_x = 0, pg_map_tp_y = 0, pg_map_tp_z = 0;
+static bool pg_clock_req = false;
+static int32_t pg_clock_h = 12, pg_clock_m = 0;
 static bool pg_map_auto_tp_on_done = false;
 static float pg_map_done_x = 0, pg_map_done_y = 0, pg_map_done_z = 0;
 static bool pg_map_loading_faded = false;
@@ -1533,6 +1535,13 @@ void PGMapSetTeleportOnFinish(float x, float y, float z) {
   pthread_mutex_unlock(&pg_map_lock);
 }
 
+void PGSetClockTime(int32_t hour, int32_t minute) {
+  pthread_mutex_lock(&pg_map_lock);
+  pg_clock_h = hour; pg_clock_m = minute;
+  pg_clock_req = true;
+  pthread_mutex_unlock(&pg_map_lock);
+}
+
 static void pg_map_teleport_player(w2c_game *instance, float x, float y, float z) {
   uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
   if (!ped || !pg_map_scratch) return;
@@ -1630,6 +1639,12 @@ static void pg_process_map_ops(w2c_game *instance) {
     pg_test_leave_script(instance, previous);
     pthread_mutex_unlock(&pg_map_lock);
     return;
+  }
+
+  if (pg_clock_req) {
+    MugoatValue cArgs[3] = { mg_u32((uint32_t)pg_clock_h), mg_u32((uint32_t)pg_clock_m), mg_u32(0) };
+    mg_call_void(instance, "mp:SetClockTime", cArgs, 3);
+    pg_clock_req = false;
   }
 
   if (pg_map_tp_req) {

@@ -1,0 +1,1309 @@
+
+# Values to use with height based reflection map
+
+heightReflect.width                                               100.00000
+heightReflect.height                                              220.00000
+heightReflect.specularoffset                                      0.15000
+heightReflect.waterspeed                                          1.00000
+
+# Values to use with rain collision map
+
+raincollision.specularoffset                                      1.00000
+raincollision.waterspeed                                          1.00000
+
+# Values for rain GPU particle effect
+
+rain.NumberParticles                                              16384.00000
+rain.UseLitShader                                                 1.00000
+rain.gravity.x                                                    0.00000
+rain.gravity.y                                                    0.00000
+rain.gravity.z                                                    -0.98000
+rain.fadeInScale                                                  2.00000
+rain.diffuse                                                      1.00000
+rain.ambient                                                      0.40000
+rain.wrapScale                                                    0.60000
+rain.wrapBias                                                     0.40000
+rain.defaultlight.red                                             1.00000
+rain.defaultlight.green                                           1.00000
+rain.defaultlight.blue                                            1.00000
+rain.defaultlight.alpha                                           16.00000
+
+# General weather configuration
+
+weather.CycleDuration                                             120.00000
+weather.ChangeCloudOnSameCloudTypeChance                          0.50000
+weather.ChangeCloudOnSameWeatherTypeChance                        0.50000
+
+# Config for static values for skyhat
+
+sky.sun.centreStart                                               0.98000
+sky.sun.centreEnd                                                 1.00000
+sky.cloudWarp                                                     1.00000
+sky.cloudInscatteringRange                                        0.68000
+sky.cloudEdgeSmooth                                               0.76000
+sky.sunAxiasX                                                     1.00000
+sky.sunAxiasY                                                     0.00000
+sky.GameCloudSpeed                                                0.00000
+
+# config values for cloud shadows
+
+shadows.cloudtexture.scale                                        1.00000
+shadows.cloudtexture.rangemin                                     0.00000
+shadows.cloudtexture.rangemax                                     1.00000
+
+# config values for vehicle settings
+
+car.interiorlight.color.red                                       1.00000
+car.interiorlight.color.green                                     1.00000
+car.interiorlight.color.blue                                      0.70000
+car.interiorlight.intensity                                       1.50000
+car.interiorlight.radius                                          2.10000
+car.interiorlight.innerConeAngle                                  0.00000
+car.interiorlight.outerConeAngle                                  90.00000
+car.interiorlight.day.emissive.on                                 0.00000
+car.interiorlight.night.emissive.on                               0.00000
+car.interiorlight.day.emissive.off                                0.00000
+car.interiorlight.night.emissive.off                              0.00000
+car.interiorlight.coronaHDR                                       1.00000
+car.interiorlight.coronaSize                                      1.00000
+car.fatinteriorlight.color.red                                    1.00000
+car.fatinteriorlight.color.green                                  1.00000
+car.fatinteriorlight.color.blue                                   0.70000
+car.fatinteriorlight.intensity                                    1.50000
+car.fatinteriorlight.radius                                       3.10000
+car.fatinteriorlight.innerConeAngle                               0.00000
+car.fatinteriorlight.outerConeAngle                               90.00000
+car.fatinteriorlight.day.emissive.on                              0.00000
+car.fatinteriorlight.night.emissive.on                            0.00000
+car.fatinteriorlight.day.emissive.off                             0.00000
+car.fatinteriorlight.night.emissive.off                           0.00000
+car.fatinteriorlight.coronaHDR                                    1.00000
+car.fatinteriorlight.coronaSize                                   1.00000
+car.redinteriorlight.color.red                                    1.00000
+car.redinteriorlight.color.green                                  0.00000
+car.redinteriorlight.color.blue                                   0.00000
+car.redinteriorlight.intensity                                    1.50000
+car.redinteriorlight.radius                                       2.10000
+car.redinteriorlight.innerConeAngle                               0.00000
+car.redinteriorlight.outerConeAngle                               90.00000
+car.redinteriorlight.day.emissive.on                              0.00000
+car.redinteriorlight.night.emissive.on                            0.00000
+car.redinteriorlight.day.emissive.off                             0.00000
+car.redinteriorlight.night.emissive.off                           0.00000
+car.redinteriorlight.coronaHDR                                    1.00000
+car.redinteriorlight.coronaSize                                   1.00000
+car.platelight.color.red                                          1.00000
+car.platelight.color.green                                        1.00000
+car.platelight.color.blue                                         1.00000
+car.platelight.intensity                                          0.50000
+car.platelight.radius                                             0.90000
+car.platelight.innerConeAngle                                     0.00000
+car.platelight.outerConeAngle                                     90.00000
+car.platelight.day.emissive.on                                    0.00000
+car.platelight.night.emissive.on                                  0.00000
+car.platelight.day.emissive.off                                   0.00000
+car.platelight.night.emissive.off                                 0.00000
+car.platelight.coronaHDR                                          1.00000
+car.platelight.coronaSize                                         1.00000
+car.platelight.falloffExp                                         64.00000
+car.dashlight.color.red                                           1.00000
+car.dashlight.color.green                                         0.85000
+car.dashlight.color.blue                                          0.60000
+car.dashlight.intensity                                           0.20000
+car.dashlight.radius                                              1.50000
+car.dashlight.innerConeAngle                                      0.00000
+car.dashlight.outerConeAngle                                      90.00000
+car.dashlight.day.emissive.on                                     0.00000
+car.dashlight.night.emissive.on                                   0.00000
+car.dashlight.day.emissive.off                                    0.00000
+car.dashlight.night.emissive.off                                  0.00000
+car.dashlight.coronaHDR                                           1.00000
+car.dashlight.coronaSize                                          1.00000
+car.dashlight.falloffExp                                          4.00000
+car.doorlight.color.red                                           1.00000
+car.doorlight.color.green                                         0.85000
+car.doorlight.color.blue                                          0.95000
+car.doorlight.intensity                                           0.05000
+car.doorlight.radius                                              1.10000
+car.doorlight.innerConeAngle                                      0.00000
+car.doorlight.outerConeAngle                                      90.00000
+car.doorlight.day.emissive.on                                     0.00000
+car.doorlight.night.emissive.on                                   0.00000
+car.doorlight.day.emissive.off                                    0.00000
+car.doorlight.night.emissive.off                                  0.00000
+car.doorlight.coronaHDR                                           1.00000
+car.doorlight.coronaSize                                          1.00000
+car.doorlight.falloffExp                                          4.00000
+car.taxi.color.red                                                1.00000
+car.taxi.color.green                                              1.00000
+car.taxi.color.blue                                               0.60000
+car.taxi.intensity                                                1.50000
+car.taxi.radius                                                   0.80000
+car.taxi.innerConeAngle                                           0.50000
+car.taxi.outerConeAngle                                           1.00000
+car.taxi.coronaHDR                                                1.00000
+car.taxi.coronaSize                                               1.00000
+car.neon.defaultcolor.red                                         1.00000
+car.neon.defaultcolor.green                                       0.00000
+car.neon.defaultcolor.blue                                        1.00000
+car.neon.intensity                                                16.00000
+car.neon.radius                                                   1.50000
+car.neon.falloffexponent                                          128.00000
+car.neon.capsuleextent.sides                                      1.20000
+car.neon.capsuleextent.frontback                                  0.60000
+car.neon.clipplaneheight                                          -0.01400
+car.neon.bikeclipplaneheight                                      0.25000
+car.headlights.angle                                              -0.70000
+car.headlights.split                                              0.00000
+car.headlights.global.HeadlightIntensityMult                      5.00000
+car.headlights.global.HeadlightDistMult                           1.00000
+car.headlights.global.ConeInnerAngleMod                           1.00000
+car.headlights.global.ConeOuterAngleMod                           1.00000
+car.headlights.global.OnlyOneLightMod                             1.00000
+car.headlights.global.Fake2LightsAngleMod                         0.95000
+car.headlights.global.Fake2LightsDisplacementMod                  0.17000
+car.headlights.submarine.Fake2LightsAngleMod                      0.83000
+car.headlights.submarine.Fake2LightsDisplacementMod               0.00000
+car.headlights.fullbeam.IntensityMult                             1.10000
+car.headlights.fullbeam.DistMult                                  1.30000
+car.headlights.fullbeam.CoronaIntensityMult                       2.00000
+car.headlights.fullbeam.CoronaSizeMult                            2.00000
+car.headlights.aim.fullbeam.mod                                   0.00000
+car.headlights.aim.dippedbeam.mod                                 -0.20000
+car.headlights.aim.fullbeam.angle                                 0.00000
+car.headlights.aim.dipeedbeam.angle                               0.00000
+car.headlights.player.intensitymult                               1.20000
+car.headlights.player.distmult                                    1.50000
+car.headlights.player.exponentmult                                3.00000
+
+# car headlight volume lights data
+
+car.headlights.volume.intensityscale                              0.00500
+car.headlights.volume.sizescale                                   1.00000
+car.headlights.volume.outerintensity                              0.00000
+car.headlights.volume.outerexponent                               50.00000
+car.headlights.volume.outerVolumeColor.red                        0.00000
+car.headlights.volume.outerVolumeColor.green                      0.00000
+car.headlights.volume.outerVolumeColor.blue                       0.00000
+car.coronas.MainFadeRatio                                         0.25000
+car.coronas.BeginStart                                            50.00000
+car.coronas.BeginEnd                                              300.00000
+car.coronas.CutoffStart                                           290.00000
+car.coronas.CutoffEnd                                             300.00000
+car.coronas.underwaterFade                                        0.40000
+car.sirens.SpecularFade                                           15.00000
+car.sirens.ShadowFade                                             15.00000
+
+# heli poslight
+
+heli.poslight.nearStrength                                        20.00000
+heli.poslight.farStrength                                         80.00000
+heli.poslight.nearSize                                            0.25000
+heli.poslight.farSize                                             1.00000
+heli.poslight.intensity_typeA                                     12.00000
+heli.poslight.intensity_typeB                                     6.00000
+heli.poslight.radius                                              2.50000
+heli.poslight.rightColor.red                                      0.00000
+heli.poslight.rightColor.green                                    1.00000
+heli.poslight.rightColor.blue                                     0.00000
+heli.poslight.leftColor.red                                       1.00000
+heli.poslight.leftColor.green                                     0.00000
+heli.poslight.leftColor.blue                                      0.00000
+
+# heli white head lights
+
+heli.whiteheadlight.nearStrength                                  15.00000
+heli.whiteheadlight.farStrength                                   60.00000
+heli.whiteheadlight.nearSize                                      0.25000
+heli.whiteheadlight.farSize                                       2.00000
+heli.whiteheadlight.intensity                                     4.00000
+heli.whiteheadlight.radius                                        2.50000
+heli.whiteheadlight.color.red                                     1.00000
+heli.whiteheadlight.color.green                                   1.00000
+heli.whiteheadlight.color.blue                                    0.80000
+
+# heli white tail lights
+
+heli.whitetaillight.nearStrength                                  15.00000
+heli.whitetaillight.farStrength                                   60.00000
+heli.whitetaillight.nearSize                                      0.25000
+heli.whitetaillight.farSize                                       2.00000
+heli.whitetaillight.intensity                                     4.00000
+heli.whitetaillight.radius                                        2.50000
+heli.whitetaillight.color.red                                     1.00000
+heli.whitetaillight.color.green                                   1.00000
+heli.whitetaillight.color.blue                                    0.80000
+
+# heli interior light
+
+heli.interiorlight.color.red                                      1.00000
+heli.interiorlight.color.green                                    0.20000
+heli.interiorlight.color.blue                                     0.05000
+heli.interiorlight.intensity                                      1.50000
+heli.interiorlight.radius                                         2.10000
+heli.interiorlight.innerConeAngle                                 0.00000
+heli.interiorlight.outerConeAngle                                 90.00000
+heli.interiorlight.day.emissive.on                                0.00000
+heli.interiorlight.night.emissive.on                              0.00000
+heli.interiorlight.day.emissive.off                               0.00000
+heli.interiorlight.night.emissive.off                             0.00000
+heli.interiorlight.coronaHDR                                      1.00000
+heli.interiorlight.coronaSize                                     -0.25000
+
+# plane poslight
+
+plane.poslight.nearStrength                                       1.00000
+plane.poslight.farStrength                                        10.00000
+plane.poslight.nearSize                                           1.00000
+plane.poslight.farSize                                            15.00000
+plane.poslight.intensity_typeA                                    12.00000
+plane.poslight.intensity_typeB                                    12.00000
+plane.poslight.radius                                             2.00000
+plane.poslight.rightColor.red                                     0.00000
+plane.poslight.rightColor.green                                   1.00000
+plane.poslight.rightColor.blue                                    0.00000
+plane.poslight.leftColor.red                                      1.00000
+plane.poslight.leftColor.green                                    0.00000
+plane.poslight.leftColor.blue                                     0.00000
+
+# plane whiteheadlight
+
+plane.whiteheadlight.nearStrength                                 1.00000
+plane.whiteheadlight.farStrength                                  10.00000
+plane.whiteheadlight.nearSize                                     1.25000
+plane.whiteheadlight.farSize                                      15.00000
+plane.whiteheadlight.intensity                                    4.00000
+plane.whiteheadlight.radius                                       1.75000
+plane.whiteheadlight.color.red                                    1.00000
+plane.whiteheadlight.color.green                                  1.00000
+plane.whiteheadlight.color.blue                                   0.80000
+
+# plane whitetaillight
+
+plane.whitetaillight.nearStrength                                 1.00000
+plane.whitetaillight.farStrength                                  10.00000
+plane.whitetaillight.nearSize                                     0.50000
+plane.whitetaillight.farSize                                      15.00000
+plane.whitetaillight.intensity                                    6.00000
+plane.whitetaillight.radius                                       1.75000
+plane.whitetaillight.color.red                                    1.00000
+plane.whitetaillight.color.green                                  1.00000
+plane.whitetaillight.color.blue                                   0.80000
+
+# plane control-panel light
+
+plane.controlpanel.light.color.red                                0.00000
+plane.controlpanel.light.color.green                              0.00000
+plane.controlpanel.light.color.blue                               1.00000
+plane.controlpanel.light.intensity                                3.00000
+plane.controlpanel.light.falloff                                  1.00000
+plane.controlpanel.light.falloff.exponent                         32.00000
+
+# plane right emergency light
+
+plane.emergency.right.light.color.red                             1.00000
+plane.emergency.right.light.color.green                           0.50000
+plane.emergency.right.light.color.blue                            0.00000
+plane.emergency.right.light.intensity                             0.00000
+plane.emergency.right.light.falloff                               8.00000
+plane.emergency.right.light.falloff.exponent                      32.00000
+plane.emergency.right.light.inner.angle                           60.00000
+plane.emergency.right.light.outer.angle                           65.00000
+plane.emergency.right.light.rotation                              270.00000
+
+# plane left emergency light
+
+plane.emergency.left.light.color.red                              1.00000
+plane.emergency.left.light.color.green                            0.50000
+plane.emergency.left.light.color.blue                             0.00000
+plane.emergency.left.light.intensity                              32.00000
+plane.emergency.left.light.falloff                                10.00000
+plane.emergency.left.light.falloff.exponent                       32.00000
+plane.emergency.left.light.inner.angle                            60.00000
+plane.emergency.left.light.outer.angle                            65.00000
+plane.emergency.left.light.rotation                               270.00000
+
+# plane inside hull light
+
+plane.insidehull.light.color.red                                  1.00000
+plane.insidehull.light.color.green                                1.00000
+plane.insidehull.light.color.blue                                 1.00000
+plane.insidehull.light.intensity                                  0.00000
+plane.insidehull.light.falloff                                    6.00000
+plane.insidehull.light.falloff.exponent                           4.00000
+plane.insidehull.light.inner.angle                                60.00000
+plane.insidehull.light.outer.angle                                85.00000
+plane.luxe2.cabin.color.red                                       1.00000
+plane.luxe2.cabin.color.green                                     1.00000
+plane.luxe2.cabin.color.blue                                      1.00000
+plane.luxe2.cabin.intensity                                       5.00000
+plane.luxe2.cabin.radius                                          2.40000
+plane.luxe2.cabin.innerConeAngle                                  20.00000
+plane.luxe2.cabin.outerConeAngle                                  180.00000
+plane.luxe2.cabin.falloffExp                                      8.00000
+plane.luxe2.cabin.useDynamicShadows                               0.00000
+plane.luxe2.cabin.strip.color.red                                 1.00000
+plane.luxe2.cabin.strip.color.green                               1.00000
+plane.luxe2.cabin.strip.color.blue                                1.00000
+plane.luxe2.cabin.strip.intensity                                 3.00000
+plane.luxe2.cabin.strip.radius                                    1.63000
+plane.luxe2.cabin.strip.falloffExp                                128.00000
+plane.luxe2.cabin.strip.capsuleLength                             4.70000
+plane.luxe2.cabin.tv.color.red                                    0.07000
+plane.luxe2.cabin.tv.color.green                                  0.22000
+plane.luxe2.cabin.tv.color.blue                                   0.97000
+plane.luxe2.cabin.tv.intensity                                    3.00000
+plane.luxe2.cabin.tv.radius                                       1.50000
+plane.luxe2.cabin.tv.innerConeAngle                               20.00000
+plane.luxe2.cabin.tv.outerConeAngle                               180.00000
+plane.luxe2.cabin.tv.falloffExp                                   8.00000
+plane.luxe2.cabin.lod.color.red                                   1.00000
+plane.luxe2.cabin.lod.color.green                                 1.00000
+plane.luxe2.cabin.lod.color.blue                                  1.00000
+plane.luxe2.cabin.lod.intensity                                   1.10000
+plane.luxe2.cabin.lod.radius                                      1.00000
+plane.luxe2.cabin.lod.falloffExp                                  1.00000
+plane.luxe2.cabin.lod.capsuleLength                               6.50000
+plane.luxe2.cabin.window.color.red                                1.00000
+plane.luxe2.cabin.window.color.green                              1.00000
+plane.luxe2.cabin.window.color.blue                               1.00000
+plane.luxe2.cabin.window.intensity                                0.50000
+plane.luxe2.cabin.window.radius                                   1.30000
+plane.luxe2.cabin.window.innerConeAngle                           0.00000
+plane.luxe2.cabin.window.outerConeAngle                           90.00000
+plane.luxe2.cabin.window.falloffExp                               32.00000
+plane.luxe2.cabin.window.useSun                                   1.00000
+heli.swift2.cabin.color.red                                       1.00000
+heli.swift2.cabin.color.green                                     1.00000
+heli.swift2.cabin.color.blue                                      1.00000
+heli.swift2.cabin.intensity                                       5.00000
+heli.swift2.cabin.radius                                          1.50000
+heli.swift2.cabin.innerConeAngle                                  20.00000
+heli.swift2.cabin.outerConeAngle                                  180.00000
+heli.swift2.cabin.falloffExp                                      16.00000
+heli.swift2.cabin.useDynamicShadows                               0.00000
+
+# boat lights
+
+boat.intensity                                                    10.00000
+boat.radius                                                       0.70000
+boat.color.red                                                    1.00000
+boat.color.green                                                  1.00000
+boat.color.blue                                                   0.70000
+boat.light.interiorshutdowndistance                               100.00000
+boat.light.fadelength                                             10.00000
+boat.light.shutdowndistance                                       60.00000
+boat.corona.fadelength                                            20.00000
+boat.corona.size                                                  4.00000
+boat.corona.intensity                                             1.00000
+boat.corona.zBias                                                 0.02000
+sub.lightOne.color.red                                            0.10000
+sub.lightOne.color.green                                          0.30000
+sub.lightOne.color.blue                                           1.00000
+sub.lightOne.intensity                                            32.00000
+sub.lightOne.radius                                               3.00000
+sub.lightOne.falloffExp                                           8.00000
+sub.lightOne.innerConeAngle                                       0.00000
+sub.lightOne.outerConeAngle                                       89.00000
+sub.lightOne.coronaHDR                                            0.00000
+sub.lightOne.coronaSize                                           0.00000
+sub.lightTwo.color.red                                            0.20000
+sub.lightTwo.color.green                                          1.00000
+sub.lightTwo.color.blue                                           0.50000
+sub.lightTwo.intensity                                            32.00000
+sub.lightTwo.radius                                               2.00000
+sub.lightTwo.falloffExp                                           8.00000
+sub.lightTwo.innerConeAngle                                       0.00000
+sub.lightTwo.outerConeAngle                                       89.00000
+sub.lightTwo.coronaHDR                                            0.00000
+sub.lightTwo.coronaSize                                           0.00000
+
+# train settings
+
+train.light.r                                                     1.00000
+train.light.g                                                     1.00000
+train.light.b                                                     0.80000
+train.light.intensity                                             3.00000
+train.light.falloffmax                                            2.10000
+train.light.fadingdistance                                        100.00000
+train.light.fadelength                                            10.00000
+train.ambientvolume.intensityscaler                               2.00000
+
+# emissive bits
+
+car.headlight.day.emissive.on                                     25.00000
+car.headlight.night.emissive.on                                   15.00000
+car.headlight.day.emissive.off                                    0.05000
+car.headlight.night.emissive.off                                  0.00100
+car.taillight.day.emissive.on                                     25.00000
+car.taillight.night.emissive.on                                   25.00000
+car.taillight.day.emissive.off                                    0.30000
+car.taillight.night.emissive.off                                  0.00300
+car.indicator.day.emissive.on                                     10.00000
+car.indicator.night.emissive.on                                   10.00000
+car.indicator.day.emissive.off                                    0.30000
+car.indicator.night.emissive.off                                  0.00300
+car.reversinglight.day.emissive.on                                20.00000
+car.reversinglight.night.emissive.on                              3.00000
+car.reversinglight.day.emissive.off                               0.10000
+car.reversinglight.night.emissive.off                             0.00300
+car.defaultlight.day.emissive.on                                  15.00000
+car.defaultlight.night.emissive.on                                6.00000
+car.defaultlight.day.emissive.off                                 0.05000
+car.defaultlight.night.emissive.off                               0.00300
+car.brakelight.day.emissive.on                                    45.00000
+car.brakelight.night.emissive.on                                  30.00000
+car.brakelight.day.emissive.off                                   0.30000
+car.brakelight.night.emissive.off                                 0.00300
+car.middlebrakelight.day.emissive.on                              45.00000
+car.middlebrakelight.night.emissive.on                            30.00000
+car.middlebrakelight.day.emissive.off                             0.30000
+car.middlebrakelight.night.emissive.off                           0.00300
+car.extralight.day.emissive.on                                    9.00000
+car.extralight.night.emissive.on                                  9.00000
+car.extralight.day.emissive.off                                   0.00100
+car.extralight.night.emissive.off                                 0.05000
+car.sirenlight.day.emissive.on                                    150.00000
+car.sirenlight.night.emissive.on                                  150.00000
+car.sirenlight.day.emissive.off                                   0.05000
+car.sirenlight.night.emissive.off                                 0.04000
+car.emissiveMultiplier                                            2.00000
+
+# Lod distances for vehicles
+
+car.lod.distance.high                                             40.00000
+car.lod.distance.low                                              180.00000
+
+# search lights
+
+defaultsearchlight.length                                         100.00000
+defaultsearchlight.offset                                         -0.13000
+defaultsearchlight.color.red                                      0.03000
+defaultsearchlight.color.green                                    0.03000
+defaultsearchlight.color.blue                                     0.03000
+defaultsearchlight.mainLightInfo.falloffScale                     2.00000
+defaultsearchlight.mainLightInfo.falloffExp                       8.00000
+defaultsearchlight.mainLightInfo.innerAngle                       0.00000
+defaultsearchlight.mainLightInfo.outerAngle                       5.00000
+defaultsearchlight.mainLightInfo.globalIntensity                  4.00000
+defaultsearchlight.mainLightInfo.lightIntensityScale              10.00000
+defaultsearchlight.mainLightInfo.volumeIntensityScale             0.12500
+defaultsearchlight.mainLightInfo.volumeSizeScale                  0.50000
+defaultsearchlight.mainLightInfo.outerVolumeColor.color.red       0.00000
+defaultsearchlight.mainLightInfo.outerVolumeColor.color.green     0.00000
+defaultsearchlight.mainLightInfo.outerVolumeColor.color.blue      0.00000
+defaultsearchlight.mainLightInfo.outerVolumeIntensity             0.00000
+defaultsearchlight.mainLightInfo.outerVolumeFallOffExponent       50.00000
+defaultsearchlight.mainLightInfo.enable                           1.00000
+defaultsearchlight.mainLightInfo.specular                         1.00000
+defaultsearchlight.mainLightInfo.shadow                           1.00000
+defaultsearchlight.mainLightInfo.volume                           1.00000
+defaultsearchlight.mainLightInfo.coronaIntensity                  6.00000
+defaultsearchlight.mainLightInfo.coronaIntensityFar               12.00000
+defaultsearchlight.mainLightInfo.coronaSize                       3.50000
+defaultsearchlight.mainLightInfo.coronaSizeFar                    35.00000
+defaultsearchlight.mainLightInfo.coronaZBias                      0.30000
+defaultsearchlight.mainLightInfo.coronaOffset                     0.40000
+defaultsearchlight.mainLightInfo.lightFadeDist                    40.00000
+helisearchlight.length                                            100.00000
+helisearchlight.offset                                            -0.13000
+helisearchlight.color.red                                         0.03000
+helisearchlight.color.green                                       0.03000
+helisearchlight.color.blue                                        0.03000
+helisearchlight.mainLightInfo.falloffScale                        2.00000
+helisearchlight.mainLightInfo.falloffExp                          8.00000
+helisearchlight.mainLightInfo.innerAngle                          0.00000
+helisearchlight.mainLightInfo.outerAngle                          5.00000
+helisearchlight.mainLightInfo.globalIntensity                     4.00000
+helisearchlight.mainLightInfo.lightIntensityScale                 10.00000
+helisearchlight.mainLightInfo.volumeIntensityScale                0.12500
+helisearchlight.mainLightInfo.volumeSizeScale                     0.50000
+helisearchlight.mainLightInfo.outerVolumeColor.color.red          0.00000
+helisearchlight.mainLightInfo.outerVolumeColor.color.green        0.00000
+helisearchlight.mainLightInfo.outerVolumeColor.color.blue         0.00000
+helisearchlight.mainLightInfo.outerVolumeIntensity                0.00000
+helisearchlight.mainLightInfo.outerVolumeFallOffExponent          50.00000
+helisearchlight.mainLightInfo.enable                              1.00000
+helisearchlight.mainLightInfo.specular                            1.00000
+helisearchlight.mainLightInfo.shadow                              1.00000
+helisearchlight.mainLightInfo.volume                              1.00000
+helisearchlight.mainLightInfo.coronaIntensity                     100.00000
+helisearchlight.mainLightInfo.coronaIntensityFar                  50.00000
+helisearchlight.mainLightInfo.coronaSize                          2.50000
+helisearchlight.mainLightInfo.coronaSizeFar                       35.00000
+helisearchlight.mainLightInfo.coronaZBias                         0.30000
+helisearchlight.mainLightInfo.coronaOffset                        0.40000
+helisearchlight.mainLightInfo.lightFadeDist                       40.00000
+boatsearchlight.length                                            100.00000
+boatsearchlight.offset                                            -0.11000
+boatsearchlight.color.red                                         0.03000
+boatsearchlight.color.green                                       0.03000
+boatsearchlight.color.blue                                        0.03000
+boatsearchlight.mainLightInfo.falloffScale                        2.00000
+boatsearchlight.mainLightInfo.falloffExp                          8.00000
+boatsearchlight.mainLightInfo.innerAngle                          0.00000
+boatsearchlight.mainLightInfo.outerAngle                          5.00000
+boatsearchlight.mainLightInfo.globalIntensity                     4.00000
+boatsearchlight.mainLightInfo.lightIntensityScale                 10.00000
+boatsearchlight.mainLightInfo.volumeIntensityScale                0.12500
+boatsearchlight.mainLightInfo.volumeSizeScale                     0.50000
+boatsearchlight.mainLightInfo.outerVolumeColor.color.red          0.00000
+boatsearchlight.mainLightInfo.outerVolumeColor.color.green        0.00000
+boatsearchlight.mainLightInfo.outerVolumeColor.color.blue         0.00000
+boatsearchlight.mainLightInfo.outerVolumeIntensity                0.00000
+boatsearchlight.mainLightInfo.outerVolumeFallOffExponent          50.00000
+boatsearchlight.mainLightInfo.enable                              1.00000
+boatsearchlight.mainLightInfo.specular                            1.00000
+boatsearchlight.mainLightInfo.shadow                              1.00000
+boatsearchlight.mainLightInfo.volume                              1.00000
+boatsearchlight.mainLightInfo.coronaIntensity                     6.00000
+boatsearchlight.mainLightInfo.coronaIntensityFar                  12.00000
+boatsearchlight.mainLightInfo.coronaSize                          1.50000
+boatsearchlight.mainLightInfo.coronaSizeFar                       20.00000
+boatsearchlight.mainLightInfo.coronaZBias                         0.30000
+boatsearchlight.mainLightInfo.coronaOffset                        0.23500
+boatsearchlight.mainLightInfo.lightFadeDist                       40.00000
+
+# Config values for traffic lights
+
+trafficLight.red.color.red                                        1.00000
+trafficLight.red.color.green                                      0.00300
+trafficLight.red.color.blue                                       0.00010
+trafficLight.amber.color.red                                      1.00000
+trafficLight.amber.color.green                                    0.30000
+trafficLight.amber.color.blue                                     0.00100
+trafficLight.green.color.red                                      0.01000
+trafficLight.green.color.green                                    1.00000
+trafficLight.green.color.blue                                     0.13500
+trafficLight.walk.color.red                                       1.00000
+trafficLight.walk.color.green                                     1.00000
+trafficLight.walk.color.blue                                      1.00000
+trafficLight.dontwalk.color.red                                   1.00000
+trafficLight.dontwalk.color.green                                 0.00300
+trafficLight.dontwalk.color.blue                                  0.00010
+trafficLight.near.na.color.red                                    1.00000
+trafficLight.near.na.color.green                                  1.00000
+trafficLight.near.na.color.blue                                   1.00000
+trafficLight.near.intensity                                       1.75000
+trafficLight.near.radius                                          1.50000
+trafficlight.near.falloffExp                                      4.00000
+trafficLight.near.innerConeAngle                                  0.10000
+trafficLight.near.outerConeAngle                                  10.00000
+trafficLight.near.coronaHDR                                       10.00000
+trafficLight.near.coronaSize                                      1.50000
+trafficLight.farFadeStart                                         100.00000
+trafficLight.farFadeEnd                                           120.00000
+trafficLight.nearFadeStart                                        30.00000
+trafficLight.nearFadeEnd                                          35.00000
+
+# Config values for Tree Imposters
+
+imposter.color.blendRange                                         54.00000
+imposter.color.blendBias                                          128.00000
+imposter.color.size1                                              128.00000
+imposter.color.amt1                                               12.00000
+imposter.color.size2                                              64.00000
+imposter.color.amt2                                               12.00000
+imposter.backgroundColor.red                                      0.20000
+imposter.backgroundColor.green                                    0.20000
+imposter.backgroundColor.blue                                     0.10000
+imposter.shadow.blendRange                                        12.00000
+imposter.shadow.blendBias                                         128.00000
+imposter.shadow.size1                                             256.00000
+imposter.shadow.amt1                                              12.00000
+imposter.shadow.size2                                             128.00000
+imposter.shadow.amt2                                              64.00000
+
+# Config values for peds
+
+ped.ambientvolume.maxstrength                                     1.00000
+ped.ambientvolume.fadestart                                       16.00000
+ped.ambientvolume.fadeend                                         20.00000
+ped.ambientvolume.baseintensity                                   0.00000
+ped.incarAmbientScale                                             0.40000
+pedLight.color.red                                                1.00000
+pedLight.color.green                                              1.00000
+pedLight.color.blue                                               1.00000
+pedlight.intensity                                                6.00000
+pedlight.radius                                                   6.00000
+pedlight.innerConeAngle                                           30.00000
+pedlight.outerConeAngle                                           45.00000
+pedlight.coronaHDR                                                1.00000
+pedlight.coronaSize                                               2.08700
+pedlight.falloffExp                                               32.00000
+pedlight.volumeIntensity                                          0.30000
+pedlight.volumeSize                                               0.40000
+pedlight.volumeExponent                                           70.00000
+pedLight.volumeColor.x                                            1.00000
+pedLight.volumeColor.y                                            1.00000
+pedLight.volumeColor.z                                            0.50000
+pedLight.volumeColor.w                                            1.00000
+pedlight.fade                                                     20.00000
+pedlight.shadowFade                                               15.00000
+pedlight.specularFade                                             10.00000
+pedFpsLight.color.red                                             1.00000
+pedFpsLight.color.green                                           1.00000
+pedFpsLight.color.blue                                            1.00000
+pedFpslight.intensity                                             6.00000
+pedFpslight.radius                                                16.00000
+pedFpslight.innerConeAngle                                        30.00000
+pedFpslight.outerConeAngle                                        45.00000
+pedFpslight.coronaHDR                                             1.00000
+pedFpslight.coronaSize                                            2.08700
+pedFpslight.falloffExp                                            128.00000
+pedFpslight.volumeIntensity                                       0.05000
+pedFpslight.volumeSize                                            0.40000
+pedFpslight.volumeExponent                                        70.00000
+pedFpsLight.volumeColor.x                                         1.00000
+pedFpsLight.volumeColor.y                                         1.00000
+pedFpsLight.volumeColor.z                                         0.50000
+pedFpsLight.volumeColor.w                                         1.00000
+pedFpslight.fade                                                  20.00000
+pedFpslight.shadowFade                                            15.00000
+pedFpslight.specularFade                                          10.00000
+pedFootLight.color.red                                            1.00000
+pedFootLight.color.green                                          1.00000
+pedFootLight.color.blue                                           1.00000
+pedFootLight.intensity                                            6.00000
+pedFootLight.radius                                               0.15000
+pedFootLight.capsuleLength                                        0.10000
+pedFootLight.offset.x                                             0.15000
+pedFootLight.offset.y                                             -0.07500
+pedFootLight.offset.z                                             0.00000
+pedFootLight.offset.w                                             0.00000
+pedFootLight.falloffExp                                           11.00000
+pedFootLight.fade                                                 20.00000
+pedFootLight.specularFade                                         10.00000
+
+# Lod distances for peds
+
+ped.lod.distance.high                                             25.00000
+ped.lod.distance.medium                                           50.00000
+ped.lod.distance.low                                              80.00000
+pedincar.lod.distance.high                                        7.00000
+pedincar.lod.distance.high.x64                                    15.00000
+
+# Config Values for Camera Events : Val start -> Val End  /  MB start -> MB End
+
+cam.followped.blur.zoom.x                                         0.00000
+cam.followped.blur.zoom.y                                         0.10000
+cam.followped.blur.zoom.z                                         0.00000
+cam.followped.blur.zoom.w                                         0.02500
+cam.followped.blur.damage.x                                       0.00000
+cam.followped.blur.damage.y                                       10.00000
+cam.followped.blur.damage.z                                       0.00000
+cam.followped.blur.damage.w                                       0.02500
+cam.followped.blur.falling.x                                      3.00000
+cam.followped.blur.falling.y                                      10.00000
+cam.followped.blur.falling.z                                      0.00000
+cam.followped.blur.falling.w                                      0.10000
+cam.followped.blur.beta.x                                         0.04500
+cam.followped.blur.beta.y                                         0.05000
+cam.followped.blur.beta.z                                         0.00000
+cam.followped.blur.beta.w                                         0.01000
+cam.followped.blur.damage.time                                    500.00000
+cam.followped.blur.damage.attacktime                              0.10000
+cam.followped.blur.damage.decaytime                               0.30000
+cam.followped.blur.cap                                            0.30000
+cam.aimweapon.blur.zoom.x                                         0.00000
+cam.aimweapon.blur.zoom.y                                         0.10000
+cam.aimweapon.blur.zoom.z                                         0.00000
+cam.aimweapon.blur.zoom.w                                         0.10000
+cam.aimweapon.blur.damage.x                                       0.00000
+cam.aimweapon.blur.damage.y                                       10.00000
+cam.aimweapon.blur.damage.z                                       0.00000
+cam.aimweapon.blur.damage.w                                       0.10000
+cam.aimweapon.blur.damage.time                                    1000.00000
+cam.aimweapon.blur.interp                                         0.05000
+cam.aimweapon.blur.damage.attacktime                              0.10000
+cam.aimweapon.blur.damage.decaytime                               0.30000
+cam.aimweapon.blur.cap                                            1.00000
+cam.followvehicle.blur.zoom.x                                     0.00000
+cam.followvehicle.blur.zoom.y                                     0.10000
+cam.followvehicle.blur.zoom.z                                     0.00000
+cam.followvehicle.blur.zoom.w                                     0.02500
+cam.followvehicle.blur.speed.x                                    25.00000
+cam.followvehicle.blur.speed.y                                    50.00000
+cam.followvehicle.blur.speed.z                                    0.00000
+cam.followvehicle.blur.speed.w                                    0.20000
+cam.followvehicle.blur.damage.x                                   50.00000
+cam.followvehicle.blur.damage.y                                   100.00000
+cam.followvehicle.blur.damage.z                                   0.00000
+cam.followvehicle.blur.damage.w                                   0.03000
+cam.followvehicle.blur.damage.time                                500.00000
+cam.followvehicle.blur.cap                                        0.30000
+cam.game.blur.wasted                                              0.10000
+cam.game.blur.wasted.fadetime                                     1000.00000
+cam.game.blur.busted                                              0.10000
+cam.game.blur.busted.fadetime                                     1000.00000
+cam.game.blur.cap                                                 1.00000
+cam.fpsweapon.blur                                                0.00100
+cam.fpsweapon.sniperinitime                                       300.00000
+cam.fpsweapon.blur.cap                                            1.00000
+cam.intermezzo.stuntjump.blur                                     0.02000
+
+# Containers LOD
+
+lod.container.caploddist                                          750.00000
+
+# distant lights
+
+distantlights.inlandHeight                                        0.00000
+distantlights.size                                                0.80000
+distantlights.sizeReflections                                     0.80000
+distantlights.sizeMin                                             8.00000
+distantlights.sizeUpscale                                         1.50000
+distantlights.sizeUpscaleReflections                              1.50000
+distantlights.flicker                                             0.00000
+distantlights.twinkleAmount                                       1.00000
+distantlights.twinkleSpeed                                        0.05000
+distantlights.carlightZOffset                                     2.00000
+distantlights.hourStart                                           21.00000
+distantlights.hourEnd                                             5.00000
+distantlights.streetLightHourStart                                20.00000
+distantlights.streetLighthourEnd                                  6.00000
+distantlights.sizeDistStart                                       0.00010
+distantlights.sizeDist                                            0.00010
+distantlights.speed0                                              0.20000
+distantlights.speed1                                              0.35000
+distantlights.speed2                                              0.40000
+distantlights.speed3                                              0.60000
+distantlights.density0Spacing                                     10.00000
+distantlights.density15Spacing                                    1.00000
+distantlights.speed0Speed                                         0.30000
+distantlights.speed3Speed                                         0.10000
+distantlights.randomizeSpeed.sp                                   0.50000
+distantlights.randomizeSpacing.sp                                 0.25000
+distantlights.randomizeSpeed.mp                                   0.50000
+distantlights.randomizeSpacing.mp                                 0.50000
+distantlights.carlight.HDRIntensity                               2.00000
+distantlights.carlight.nearFade                                   375.00000
+distantlights.carlight.farFade                                    450.00000
+distantlights.carlight1.spacing.sp                                2.00000
+distantlights.carlight1.speed.sp                                  40.00000
+distantlights.carlight1.spacing.mp                                3.50000
+distantlights.carlight1.speed.mp                                  35.00000
+distantlights.carlight1.color.red                                 1.00000
+distantlights.carlight1.color.green                               0.95000
+distantlights.carlight1.color.blue                                0.91000
+distantlights.carlight2.spacing.sp                                3.00000
+distantlights.carlight2.speed.sp                                  20.00000
+distantlights.carlight2.spacing.mp                                3.00000
+distantlights.carlight2.speed.mp                                  20.00000
+distantlights.carlight2.color.red                                 1.00000
+distantlights.carlight2.color.green                               0.01000
+distantlights.carlight2.color.blue                                0.00000
+distantlights.streetlight.HDRIntensity                            2.00000
+distantlights.streetlight.ZOffset                                 12.00000
+distantlights.streetlight.Spacing                                 25.00000
+distantlights.streetlight.color.red                               1.00000
+distantlights.streetlight.color.green                             0.47000
+distantlights.streetlight.color.blue                              0.03000
+
+# Emissive night values
+
+emissive.night.start.time                                         21.00000
+emissive.night.end.time                                           6.00000
+
+# Misc Values
+
+misc.DOFBlurMultiplier.HD                                         1.00000
+misc.DOFBlurMultiplier.SD                                         0.50000
+misc.Multiplier.heightStart                                       100.00000
+misc.Multiplier.heightEnd                                         250.00000
+misc.Multiplier.farClipMultiplier                                 1.00000
+misc.Multiplier.nearFogMultiplier                                 1.00000
+misc.3dMarkers.FrontLightIntensity                                10.00000
+misc.3dMarkers.frontLightExponent                                 32.00000
+
+# coronas
+
+misc.coronas.sizeScaleGlobal                                      0.75000
+misc.coronas.intensityScaleGlobal                                 0.50000
+misc.coronas.intensityScaleWater                                  0.50000
+misc.coronas.sizeScaleWater                                       0.50000
+misc.coronas.sizeScaleParaboloid                                  1.00000
+misc.coronas.screenspaceExpansion                                 0.00000
+misc.coronas.screenspaceExpansionWater                            0.00000
+misc.coronas.zBiasMultiplier                                      30.00000
+misc.coronas.zBiasDistanceNear                                    50.00000
+misc.coronas.zBiasDistanceFar                                     500.00000
+misc.coronas.zBias.fromFinalSizeMultiplier                        0.10000
+misc.coronas.occlusionSizeScale                                   0.50000
+misc.coronas.occlusionSizeMax                                     32.00000
+misc.coronas.flareCoronaSizeRatio                                 0.17000
+misc.coronas.flareMinAngleDegToFadeIn                             30.00000
+misc.coronas.flareScreenCenterOffsetSizeMult                      200.00000
+misc.coronas.flareColShiftR                                       0.00500
+misc.coronas.flareColShiftG                                       0.01000
+misc.coronas.flareColShiftB                                       0.03000
+misc.coronas.baseValueR                                           0.00000
+misc.coronas.baseValueG                                           0.00000
+misc.coronas.baseValueB                                           0.00000
+misc.coronas.zBias.min                                            0.00000
+misc.coronas.zBias.max                                            0.35000
+misc.coronas.zBias.additionalBias.WaterReflection                 5.00000
+misc.coronas.zBias.additionalBias.EnvReflection                   0.00000
+misc.coronas.zBias.additionalBias.MirrorReflection                2.00000
+misc.coronas.dir.mult.fadeoff.start                               30.00000
+misc.coronas.dir.mult.fadeoff.dist                                80.00000
+misc.coronas.flareScreenCenterOffsetVerticalSizeMult              120.00000
+misc.coronas.underwaterFadeDist                                   4.00000
+misc.coronas.m_doNGCoronas                                        1.00000
+misc.coronas.m_rotationSpeed                                      0.05000
+misc.coronas.m_rotationSpeedRampedUp                              0.15000
+misc.coronas.m_layer1Muliplier                                    0.50000
+misc.coronas.m_layer2Muliplier                                    0.50000
+misc.coronas.m_scaleRampUp                                        1.50000
+misc.coronas.m_scaleRampUpAngle                                   20.00000
+misc.coronas.flareScreenCenterOffsetVerticalSizeMult              120.00000
+misc.coronas.screenEdgeMinDistForFade                             0.95000
+misc.BloomIntensityClamp.HD                                       10.00000
+misc.BloomIntensityClamp.SD                                       10.00000
+misc.CrossPMultiplier.RimLight                                    1.00000
+misc.CrossPMultiplier.GlobalEnvironmentReflection                 1.00000
+misc.CrossPMultiplier.Gamma                                       1.00000
+misc.CrossPMultiplier.MidBlur                                     1.00000
+misc.CrossPMultiplier.Farblur                                     1.00000
+misc.CrossPMultiplier.SkyMultiplier                               1.00000
+misc.CrossPMultiplier.Desaturation                                1.00000
+misc.HiDof.nearBlur                                               1.00000
+misc.HiDof.midBlur                                                0.20000
+misc.HiDof.farBlur                                                1.00000
+misc.cutscene.nearBlurMin                                         0.20000
+misc.HiDof.nearBlur                                               1.00000
+misc.HiDof.midBlur                                                0.20000
+misc.HiDof.farBlur                                                1.00000
+misc.cutscene.nearBlurMin                                         0.20000
+misc.PedKillOverlay.duration                                      750.00000
+misc.DamageOverlay.RampUpDuration                                 75.00000
+misc.DamageOverlay.HoldDuration                                   400.00000
+misc.DamageOverlay.RampDownDuration                               200.00000
+misc.DamageOverlay.ColorBottom.red                                0.54000
+misc.DamageOverlay.ColorBottom.green                              0.06000
+misc.DamageOverlay.ColorBottom.blue                               0.00000
+misc.DamageOverlay.ColorTop.red                                   0.29000
+misc.DamageOverlay.ColorTop.green                                 0.08000
+misc.DamageOverlay.ColorTop.blue                                  0.00000
+misc.DamageOverlay.GlobalAlphaBottom                              0.70000
+misc.DamageOverlay.GlobalAlphaTop                                 0.55000
+misc.DamageOverlay.SpriteLength                                   0.25000
+misc.DamageOverlay.SpriteBaseWidth                                0.20000
+misc.DamageOverlay.SpriteTipWidth                                 0.05000
+misc.DamageOverlay.HorizontalFadeSoftness                         1.00000
+misc.DamageOverlay.VerticalFadeOffset                             0.50000
+misc.DamageOverlay.AngleScalingMult                               1.20000
+misc.DamageOverlay.FP.RampUpDuration                              75.00000
+misc.DamageOverlay.FP.HoldDuration                                400.00000
+misc.DamageOverlay.FP.RampDownDuration                            200.00000
+misc.DamageOverlay.FP.ColorBottom.red                             0.54000
+misc.DamageOverlay.FP.ColorBottom.green                           0.06000
+misc.DamageOverlay.FP.ColorBottom.blue                            0.00000
+misc.DamageOverlay.FP.ColorTop.red                                0.29000
+misc.DamageOverlay.FP.ColorTop.green                              0.08000
+misc.DamageOverlay.FP.ColorTop.blue                               0.00000
+misc.DamageOverlay.FP.GlobalAlphaBottom                           0.70000
+misc.DamageOverlay.FP.GlobalAlphaTop                              0.55000
+misc.DamageOverlay.FP.SpriteLength                                0.25000
+misc.DamageOverlay.FP.SpriteBaseWidth                             0.20000
+misc.DamageOverlay.FP.SpriteTipWidth                              0.05000
+misc.DamageOverlay.FP.HorizontalFadeSoftness                      1.00000
+misc.DamageOverlay.FP.VerticalFadeOffset                          0.50000
+misc.DamageOverlay.FP.AngleScalingMult                            1.20000
+misc.DamageOverlay.ScreenSafeZoneLength                           0.45000
+misc.SniperRifleDof.Enabled                                       0.00000
+misc.SniperRifleDof.NearStart                                     0.00000
+misc.SniperRifleDof.NearEnd                                       0.00000
+misc.SniperRifleDof.FarStart                                      5000.00000
+misc.SniperRifleDof.FarEnd                                        5000.00000
+misc.MoonDimMult                                                  0.30000
+misc.NextGenModifier                                              1.00000
+
+# See Through
+
+seeThrough.PedQuadSize                                            0.35000
+seeThrough.PedQuadStartDistance                                   0.00000
+seeThrough.PedQuadEndDistance                                     1500.00000
+seeThrough.PedQuadScale                                           12.00000
+seeThrough.FadeStartDistance                                      50.00000
+seeThrough.FadeEndDistance                                        1100.00000
+seeThrough.MaxThickness                                           10000.00000
+seeThrough.MinNoiseAmount                                         0.25000
+seeThrough.MaxNoiseAmount                                         1.00000
+seeThrough.HiLightIntensity                                       0.50000
+seeThrough.HiLightNoise                                           0.50000
+seeThrough.ColorNear.red                                          0.06000
+seeThrough.ColorNear.green                                        0.02000
+seeThrough.ColorNear.blue                                         0.14000
+seeThrough.ColorFar.red                                           0.03000
+seeThrough.ColorFar.green                                         0.05000
+seeThrough.ColorFar.blue                                          0.16000
+seeThrough.ColorVisibleBase.red                                   0.78000
+seeThrough.ColorVisibleBase.green                                 0.00000
+seeThrough.ColorVisibleBase.blue                                  0.00000
+seeThrough.ColorVisibleWarm.red                                   0.85000
+seeThrough.ColorVisibleWarm.green                                 0.65000
+seeThrough.ColorVisibleWarm.blue                                  0.00000
+seeThrough.ColorVisibleHot.red                                    0.95000
+seeThrough.ColorVisibleHot.green                                  0.99000
+seeThrough.ColorVisibleHot.blue                                   1.00000
+
+# Tonemapping
+
+Tonemapping.bright.filmic.A                                       0.11000
+Tonemapping.bright.filmic.B                                       1.03000
+Tonemapping.bright.filmic.C                                       0.04500
+Tonemapping.bright.filmic.D                                       0.10000
+Tonemapping.bright.filmic.E                                       0.03000
+Tonemapping.bright.filmic.F                                       0.85000
+Tonemapping.bright.filmic.W                                       1.75500
+Tonemapping.bright.filmic.exposure                                -0.50000
+Tonemapping.dark.filmic.A                                         0.22000
+Tonemapping.dark.filmic.B                                         0.30000
+Tonemapping.dark.filmic.C                                         0.10000
+Tonemapping.dark.filmic.D                                         0.20000
+Tonemapping.dark.filmic.E                                         0.00000
+Tonemapping.dark.filmic.F                                         0.30000
+Tonemapping.dark.filmic.W                                         4.00000
+Tonemapping.dark.filmic.exposure                                  3.00000
+
+# Exposure
+
+Exposure.curve.scale                                              -106.20000
+Exposure.curve.power                                              0.00700
+Exposure.curve.offset                                             104.70000
+
+# Adaptation
+
+Adaptation.min.step.size                                          0.15000
+Adaptation.max.step.size                                          3.00000
+Adaptation.step.size.mult                                         1.50000
+Adaptation.threshold                                              0.00000
+Adaptation.sun.exposure.tweak                                     -2.00000
+
+# Cloud generation
+
+cloudgen.frequency                                                2.00000
+cloudgen.scale                                                    48.00000
+cloudgen.edge.detail.scale                                        16.00000
+cloudgen.overlay.detail.scale                                     8.00000
+
+# Cloud speeds
+
+cloud.speed.large                                                 5.00000
+cloud.speed.small                                                 1.00000
+cloud.speed.overall                                               1.00000
+cloud.speed.edge                                                  1.00000
+cloud.speed.hats                                                  1.00000
+
+# lod fade distances
+
+lod.fadedist.orphanhd                                             20.00000
+lod.fadedist.hd                                                   20.00000
+lod.fadedist.lod                                                  20.00000
+lod.fadedist.slod1                                                20.00000
+lod.fadedist.slod2                                                25.00000
+lod.fadedist.slod3                                                25.00000
+lod.fadedist.slod4                                                25.00000
+
+# sky plane
+
+skyplane.offset                                                   512.00000
+skyplane.fog.fade.start                                           64.00000
+skyplane.fog.fade.end                                             128.00000
+
+# Rim lighting
+
+rim.lighting.width.start                                          0.30000
+rim.lighting.width.end                                            0.90000
+rim.lighting.transition.angle                                     0.00000
+rim.lighting.downmask.angle                                       0.30000
+rim.lighting.main.colour.intensity                                1.00000
+rim.lighting.offangle.colour.intensity                            0.30000
+
+# Reflection tweaks
+
+reflection.tweaks.interior.artificial.boost                       3.00000
+reflection.tweaks.exterior.artificial.boost                       3.00000
+reflection.tweaks.emissive.boost                                  5.00000
+
+# Light component cutoff
+
+lights.cutoff.distance                                            1000.00000
+lights.cutoff.shadow.distance                                     1001.00000
+lights.cutoff.specular.distance                                   1002.00000
+lights.cutoff.volumetric.distance                                 1003.00000
+lights.cutoff.nonGbuf.distance                                    75.00000
+lights.cutoff.map.distance                                        1004.00000
+
+# Bloom
+
+bloom.threshold.min                                               0.40000
+bloom.threshold.expsoure.diff.min                                 0.00000
+bloom.threshold.expsoure.diff.max                                 0.00000
+bloom.threshold.power                                             1.00000
+bloom.blurblendmult.large                                         0.50000
+bloom.blurblendmult.med                                           2.00000
+bloom.blurblendmult.small                                         1.00000
+
+# Dynmaic bake paramaters
+
+dynamic.bake.start.min                                            0.70000
+dynamic.bake.start.max                                            1.70000
+dynamic.bake.end.min                                              0.30000
+dynamic.bake.end.max                                              0.11500
+
+# Minimap alpha
+
+UI.minimap.alpha                                                  0.60000
+
+# Puddles
+
+puddles.scale                                                     0.01500
+puddles.range                                                     0.15000
+puddles.depth                                                     0.90000
+puddles.depthtest                                                 0.20000
+puddles.strength                                                  0.50000
+puddles.animspeed                                                 30.00000
+puddles.ripples.minsize                                           0.01200
+puddles.ripples.maxsize                                           0.02000
+puddles.ripples.speed                                             10.00000
+puddles.ripples.minduration                                       4.00000
+puddles.ripples.maxduration                                       5.00000
+puddles.ripples.dropfactor                                        0.80000
+puddles.ripples.windstrength                                      0.03000
+puddles.ripples.ripplestrength                                    0.70000
+puddles.ripples.winddamping                                       0.05000
+puddles.ripples.playerspeed                                       10.00000
+puddles.ripples.playermapsize                                     8.00000
+
+# LOD lights - do not change these
+
+lodlight.small.range                                              250.00000
+lodlight.medium.range                                             750.00000
+lodlight.large.range                                              2500.00000
+lodlight.small.fade                                               50.00000
+lodlight.medium.fade                                              100.00000
+lodlight.large.fade                                               50.00000
+lodlight.small.corona.range                                       150.00000
+lodlight.medium.corona.range                                      180.00000
+lodlight.large.corona.range                                       1250.00000
+lodlight.corona.size                                              2.00000
+lodlight.sphere.expand.size.mult                                  2.00000
+lodlight.sphere.expand.start                                      50.00000
+lodlight.sphere.expand.end                                        500.00000
+
+# Bright Lights
+
+misc.brightlight.distculled.FadeStart                             60.00000
+misc.brightlight.distculled.FadeEnd                               80.00000
+misc.brightlight.notdistculled.FadeStart                          100.00000
+misc.brightlight.notdistculled.FadeEnd                            110.00000
+misc.brightlight.globalIntensity                                  12.00000
+misc.brightlight.railwayItensity                                  2.50000
+misc.brightlight.coronaZBias                                      1.00000
+
+# Vehicle Light Night/Day Settings
+
+vehicle.lights.sunrise                                            6.50000
+vehicle.lights.sunset                                             21.00000
+
+# Vehicle light fade distances
+
+vehicle.lights.fadeDistance.main                                  80.00000
+vehicle.lights.fadeDistance.secondary                             40.00000
+vehicle.lights.fadeDistance.sirens                                150.00000
+vehicle.lights.fadeDistance.AO                                    150.00000
+vehicle.lights.fadeDistance.neon                                  80.00000
+vehicle.lights.fadeLength                                         10.00000
+
+# Particle Shadow intensity
+
+particles.shadowintensity                                         0.50000
+
+# Dark Light
+
+dark.light.color.red                                              0.60000
+dark.light.color.green                                            1.00000
+dark.light.color.blue                                             0.60000
+dark.light.intensity                                              0.10000
+dark.light.radius                                                 50.00000
+dark.light.falloffExp                                             128.00000
+dark.light.innerConeAngle                                         0.00000
+dark.light.outerConeAngle                                         40.00000
+dark.light.coronaHDR                                              1.00000
+dark.light.coronaSize                                             1.00000
+dark.light.offset.x                                               0.20000
+dark.light.offset.y                                               0.00000
+dark.light.offset.z                                               0.10000
+dark.fpv.light.offset.x                                           0.20000
+dark.fpv.light.offset.y                                           0.00000
+dark.fpv.light.offset.z                                           0.10000
+dark.useSpec                                                      1.00000
+dark.useShadows                                                   1.00000
+dark.useVolumes                                                   0.00000
+dark.shadowNearCLip                                               0.20000
+dark.shadowBlur                                                   8.00000
+dark.volumeIntensity                                              0.10000
+dark.volumeSize                                                   0.05000
+dark.volumeExponent                                               0.00000
+dark.volumeColor.x                                                0.60000
+dark.volumeColor.y                                                1.00000
+dark.volumeColor.z                                                0.60000
+dark.volumeColor.w                                                1.00000
+dark.lightDirBase                                                 0.50000
+
+# Secondary Dark Light
+
+dark.secLight.enable                                              1.00000
+dark.secLight.color.red                                           0.60000
+dark.secLight.color.green                                         1.00000
+dark.secLight.color.blue                                          0.60000
+dark.secLight.intensity                                           0.10000
+dark.secLight.radius                                              0.50000
+dark.secLight.falloffExp                                          32.00000
+dark.secLight.innerConeAngle                                      0.00000
+dark.secLight.outerConeAngle                                      90.00000
+dark.secLight.coronaHDR                                           1.00000
+dark.secLight.coronaSize                                          1.00000
+dark.secLight.offset.x                                            0.00000
+dark.secLight.offset.y                                            0.00000
+dark.secLight.offset.z                                            0.00000
+dark.secLight.useSpec                                             1.00000
+dark.secLight.lightDirBase                                        0.50000
+
+# Ped light
+
+ped.light.direction.x                                             -0.82500
+ped.light.direction.y                                             0.56500
+ped.light.direction.z                                             0.00000
+ped.light.fade.day.start                                          5.99000
+ped.light.fade.day.end                                            6.00000
+ped.light.fade.night.start                                        19.99000
+ped.light.fade.night.end                                          20.00000
+
+# ped phone light properties
+
+ped.phonelight.color.r                                            1.00000
+ped.phonelight.color.g                                            1.00000
+ped.phonelight.color.b                                            1.00000
+ped.phonelight.intensity                                          4.00000
+ped.phonelight.radius                                             0.90000
+ped.phonelight.falloffexp                                         15.00000
+ped.phonelight.cone.inner                                         0.00000
+ped.phonelight.cone.outer                                         90.00000
+
+# Adaptive DOF - PC/NG Only
+
+adaptivedof.range.verynear                                        5.00000
+adaptivedof.range.near                                            20.00000
+adaptivedof.range.mid                                             1000.00000
+adaptivedof.range.far                                             3000.00000
+adaptivedof.range.veryfar                                         10000.00000
+adaptivedof.day.verynear.nearout                                  -0.50000
+adaptivedof.day.verynear.nearin                                   1.00000
+adaptivedof.day.verynear.farin                                    -10.00000
+adaptivedof.day.verynear.farout                                   300.00000
+adaptivedof.day.near.nearout                                      -1.00000
+adaptivedof.day.near.nearin                                       2.00000
+adaptivedof.day.near.farin                                        -800.00000
+adaptivedof.day.near.farout                                       8000.00000
+adaptivedof.day.mid.nearout                                       -2.00000
+adaptivedof.day.mid.nearin                                        2.50000
+adaptivedof.day.mid.farin                                         -1000.00000
+adaptivedof.day.mid.farout                                        25000.00000
+adaptivedof.day.far.nearout                                       0.00000
+adaptivedof.day.far.nearin                                        4.00000
+adaptivedof.day.far.farin                                         5000.00000
+adaptivedof.day.far.farout                                        25000.00000
+adaptivedof.day.veryfar.nearout                                   -6.00000
+adaptivedof.day.veryfar.nearin                                    15.50000
+adaptivedof.day.veryfar.farin                                     13000.00000
+adaptivedof.day.veryfar.farout                                    25000.00000
+adaptivedof.night.verynear.nearout                                -0.50000
+adaptivedof.night.verynear.nearin                                 1.05000
+adaptivedof.night.verynear.farin                                  -25.00000
+adaptivedof.night.verynear.farout                                 300.00000
+adaptivedof.night.near.nearout                                    -1.00000
+adaptivedof.night.near.nearin                                     1.00000
+adaptivedof.night.near.farin                                      -200.00000
+adaptivedof.night.near.farout                                     2500.00000
+adaptivedof.night.mid.nearout                                     -0.50000
+adaptivedof.night.mid.nearin                                      2.00000
+adaptivedof.night.mid.farin                                       -1000.00000
+adaptivedof.night.mid.farout                                      15000.00000
+adaptivedof.night.far.nearout                                     0.00000
+adaptivedof.night.far.nearin                                      4.00000
+adaptivedof.night.far.farin                                       5000.00000
+adaptivedof.night.far.farout                                      25000.00000
+adaptivedof.night.veryfar.nearout                                 0.00000
+adaptivedof.night.veryfar.nearin                                  15.50000
+adaptivedof.night.veryfar.farin                                   10000.00000
+adaptivedof.night.veryfar.farout                                  25000.00000
+adaptivedof.missedrayvalue                                        10000.00000
+adaptivedof.gridsize                                              15.00000
+adaptivedof.gridscalex                                            0.30000
+adaptivedof.gridscaley                                            0.50000
+adaptivedof.gridscalexincover                                     0.10000
+adaptivedof.gridscaleyincover                                     0.20000
+adaptivedof.gridscalexaiming                                      0.01000
+adaptivedof.gridscaleyaiming                                      0.01000
+adaptivedof.gridscalexrungun                                      0.02000
+adaptivedof.gridscaleyrungun                                      0.03000
+adaptivedof.smoothtime                                            0.75000
+adaptivedof.nearplayeradjust                                      4.50000
+adaptivedof.meleefocal.nearout                                    1.00000
+adaptivedof.meleefocal.nearin                                     1.00000
+adaptivedof.meleefocal.farin                                      1.00000
+adaptivedof.meleefocal.farout                                     1.00000
+adaptivedof.aimingfocal.nearout                                   1.00000
+adaptivedof.aimingfocal.nearin                                    1.00000
+adaptivedof.aimingfocal.farin                                     1.00000
+adaptivedof.aimingfocal.farout                                    1.00000
+adaptivedof.rungunfocal.nearout                                   1.00000
+adaptivedof.rungunfocal.nearin                                    1.00000
+adaptivedof.rungunfocal.farin                                     1.00000
+adaptivedof.rungunfocal.farout                                    1.00000
+adaptivedof.incoverfocal.nearout                                  1.00000
+adaptivedof.incoverfocal.nearin                                   1.00000
+adaptivedof.incoverfocal.farin                                    1.00000
+adaptivedof.incoverfocal.farout                                   1.00000
+adaptivedof.exposureDay                                           -2.00000
+adaptivedof.exposureNight                                         1.00000
+adaptivedof.exposureMin                                           -2.50000
+adaptivedof.exposureMax                                           2.50000
+bokeh.brightnessThresholdMin                                      4.00000
+bokeh.brightnessThresholdMax                                      3.00000
+bokeh.brightnessExposureMin                                       -3.00000
+bokeh.brightnessExposureMax                                       1.00000
+bokeh.cocThreshold                                                0.10000
+bokeh.fadeRangeMin                                                1.32000
+bokeh.fadeRangeMax                                                0.06000
+bokeh.sizeMultiplier                                              1.30000
+bokeh.globalAlpha                                                 1.00000
+bokeh.alphaCutoff                                                 0.15000
+bokeh.shapeExposureRangeMin                                       -3.00000
+bokeh.shapeExposureRangeMax                                       1.00000
+defaultmotionblur.enabled                                         1.00000
+defaultmotionblur.strength                                        0.10000
+procObjects.minRadiusForHeightMap                                 0.40000
+
+# Multipiers over final shadow cascade.
+
+fogray.fadestart                                                  0.00000
+fogray.fadeend                                                    1.00000
+
+# character lens flare
+
+lensflare.switch.length                                           990.00000
+lensflare.hide.length                                             495.00000
+lensflare.show.length                                             264.00000
+lensflare.desaturation.boost                                      1.60000
+
+# First person motion blur
+
+fpv.motionblur.weight0                                            1.00000
+fpv.motionblur.weight1                                            0.00000
+fpv.motionblur.weight2                                            0.80000
+fpv.motionblur.weight3                                            1.00000
+fpv.motionblur.max.velocity                                       32.00000

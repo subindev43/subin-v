@@ -132,15 +132,15 @@ final class HomeView: UIView {
 
         let row1 = makeGridRow(cheatButton, modButton)
         let row2 = makeGridRow(settingsButton, layoutButton)
-        let row3 = makeGridRow(onlineButton, saveButton)
+        onlineButton.isHidden = true
 
         let versionLabel = UILabel()
-        versionLabel.text = "SUBIN V · Rose Noir · \(Theme.appVersion)"
+        versionLabel.text = "SUBIN V LITE · \(Theme.appVersion)"
         versionLabel.font = .monospacedSystemFont(ofSize: 10, weight: .medium)
         versionLabel.textColor = Theme.tertiaryText
         versionLabel.textAlignment = .right
 
-        let rightColumn = UIStackView(arrangedSubviews: [hubTitleRow, row1, row2, row3, versionLabel])
+        let rightColumn = UIStackView(arrangedSubviews: [hubTitleRow, row1, row2, saveButton, versionLabel])
         rightColumn.axis = .vertical
         rightColumn.spacing = 8
         rightColumn.setCustomSpacing(6, after: hubTitleRow)

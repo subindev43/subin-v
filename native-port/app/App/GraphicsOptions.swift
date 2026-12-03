@@ -25,18 +25,14 @@ enum PopulationDensityLevel: Int, CaseIterable {
     case auto = -1
     case p0 = 0
     case p10 = 10
-    case p20 = 20
-    case p50 = 50
-    case p100 = 100
+    case p25 = 25
 
     var title: String {
         switch self {
         case .auto: return L10n.text("Tự động (theo cấu hình)")
         case .p0: return L10n.text("0% (Trống đường · Max FPS/RAM)")
         case .p10: return L10n.text("10% (Rất thưa · Máy yếu)")
-        case .p20: return L10n.text("20% (Nhẹ)")
-        case .p50: return L10n.text("50% (Trung bình)")
-        case .p100: return L10n.text("100% (Đông đúc như PC)")
+        case .p25: return L10n.text("25% (Nhẹ · Bản Lite)")
         }
     }
 
@@ -45,9 +41,7 @@ enum PopulationDensityLevel: Int, CaseIterable {
         case .auto: return ""
         case .p0: return "0"
         case .p10: return "0.1"
-        case .p20: return "0.2"
-        case .p50: return "0.5"
-        case .p100: return "1"
+        case .p25: return "0.25"
         }
     }
 
@@ -56,9 +50,7 @@ enum PopulationDensityLevel: Int, CaseIterable {
         case .auto: return ""
         case .p0: return "0.000000"
         case .p10: return "0.100000"
-        case .p20: return "0.200000"
-        case .p50: return "0.500000"
-        case .p100: return "1.000000"
+        case .p25: return "0.250000"
         }
     }
 }
@@ -269,30 +261,14 @@ struct DeviceTier {
     }
 
     var maximumRenderHeight: Int {
-        var cap: Int
         switch performanceClass {
-        case .legacy: cap = 432
-        case .low: cap = 720
-        case .mid: cap = 1080
-        case .high: cap = 1440
+        case .legacy: return 720
+        case .low, .mid, .high: return 1080
         }
-        // OS Jetsam limit matters on Free Apple ID / low-entitlement installs (e.g. ~1.9 GB on SE2, ~2.3 GB on 4 GB, ~3.0 GB on 6 GB).
-        if processAllowanceMB > 0 {
-            if processAllowanceMB <= 2150 { cap = min(cap, 432) }
-            else if processAllowanceMB <= 2800 { cap = min(cap, 540) }
-            else if processAllowanceMB <= 3400 { cap = min(cap, 720) }
-            else if processAllowanceMB <= 4600 { cap = min(cap, 900) }
-        }
-        return cap
     }
 
     var allowedFrameRates: [Int] {
-        let proMotion = UIScreen.main.maximumFramesPerSecond >= 120
-        switch performanceClass {
-        case .legacy: return [30]
-        case .low: return proMotion ? [30, 40, 60] : [30, 60]
-        case .mid, .high: return proMotion ? [30, 40, 60, 0] : [30, 60, 0]
-        }
+        return [30, 60]
     }
 
     static func probe() -> DeviceTier {
@@ -321,11 +297,9 @@ struct DeviceTier {
     }
 
     /// Recommend from the device's actual RAM; all presets remain selectable.
-    var recommended: GraphicsPreset {
-        physicalMemoryMB < 3400 ? .battery : physicalMemoryMB < 4600 ? .performance : physicalMemoryMB < 6400 ? .balanced : physicalMemoryMB < 10000 ? .quality : physicalMemoryMB < 12000 ? .ultra : .max
-    }
-    /// Every preset can be chosen; those above the recommended one show a warning.
-    var allowed: [GraphicsPreset] { GraphicsPreset.allCases }
+    var recommended: GraphicsPreset { .balanced }
+    /// Lite build exposes only 720p (balanced) and 1080p (ultra).
+    var allowed: [GraphicsPreset] { [.balanced, .ultra] }
     /// Presets shown with a warning because they may run out of memory or heat up.
     func risky(_ preset: GraphicsPreset) -> Bool { preset.rawValue > recommended.rawValue }
     var summary: String { "\(model) · \(String(format: "%.1f", Double(physicalMemoryMB) / 1024)) GB RAM\(supportsBCTextures ? " · BC textures" : "")" }
@@ -340,13 +314,7 @@ enum GraphicsConfiguration {
     }
     /// Resolutions offered in Settings, besides "Auto" (the detail preset's own).
     static var resolutionChoices: [Int] {
-        let standard = [540, 720, 900, 1080, 1290, 1440, 1620, 2160]
-        var list = standard
-        if !list.contains(nativeHeight) && nativeHeight >= 540 {
-            list.append(nativeHeight)
-        }
-        list.sort()
-        return list
+        return [720, 1080]
     }
     /// Width/height to render at: the chosen height (or the preset's), shaped like the screen so the
     /// picture is not stretched.

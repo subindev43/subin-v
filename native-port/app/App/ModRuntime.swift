@@ -160,6 +160,34 @@ enum ModRuntime {
         return Data(xml.utf8)
     }
 
+    private static let liteBetaAssetPaths: [(target: String, name: String, ext: String)] = [
+        ("common/data/visualsettings.dat", "visualsettings", "dat"),
+        ("common/data/timecycle/w_clear.xml", "w_clear", "xml"),
+        ("common/data/timecycle/w_clearing.xml", "w_clearing", "xml"),
+        ("common/data/timecycle/w_clouds.xml", "w_clouds", "xml"),
+        ("common/data/timecycle/w_extrasunny.xml", "w_extrasunny", "xml"),
+        ("common/data/timecycle/w_foggy.xml", "w_foggy", "xml"),
+        ("common/data/timecycle/w_overcast.xml", "w_overcast", "xml"),
+        ("common/data/timecycle/w_rain.xml", "w_rain", "xml"),
+        ("common/data/timecycle/w_smog.xml", "w_smog", "xml"),
+        ("common/data/timecycle/w_snow.xml", "w_snow", "xml"),
+        ("common/data/timecycle/w_snowlight.xml", "w_snowlight", "xml"),
+        ("common/data/timecycle/w_thunder.xml", "w_thunder", "xml"),
+        ("x64/data/cdimages/scaleform_platform_pc.rpf", "scaleform_platform_pc", "rpf")
+    ]
+
+    private static func bundledLiteBetaOverrides(excluding existingLower: Set<String>) -> [(targetPath: String, fileURL: URL)] {
+        var result: [(String, URL)] = []
+        for item in liteBetaAssetPaths {
+            if existingLower.contains(item.target.lowercased()) { continue }
+            if let url = Bundle.main.url(forResource: item.name, withExtension: item.ext, subdirectory: "LiteBeta")
+                ?? Bundle.main.url(forResource: item.name, withExtension: item.ext) {
+                result.append((item.target, url))
+            }
+        }
+        return result
+    }
+
     /// Builds a manifest overlay. Original game files and their sizes remain untouched.
     static func prepare(baseManifest: URL, mods: URL, runtime: URL, dlcList: Data) throws -> (URL, Catalog) {
         var catalog = Self.catalog(mods)
@@ -168,7 +196,9 @@ enum ModRuntime {
         var indexByLowerPath = manifestLookup(files).byLowerPath
         let packURLs = Set(catalog.packs.map { $0.url.standardizedFileURL })
         let looseResult = resolveLooseOverrides(mods: mods, files: files, excluding: packURLs, validateRPF: true)
-        let looseOverrides = looseResult.resolved
+        let userOverridden = Set(looseResult.resolved.map { $0.targetPath.lowercased() })
+        let betaOverrides = bundledLiteBetaOverrides(excluding: userOverridden)
+        let looseOverrides = looseResult.resolved + betaOverrides
         catalog.problems.append(contentsOf: looseResult.warnings)
         catalog.looseCount = looseOverrides.count
         catalog.loosePaths = looseOverrides.map(\.targetPath)

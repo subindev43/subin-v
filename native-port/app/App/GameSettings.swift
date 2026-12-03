@@ -133,14 +133,14 @@ final class GameSettings {
     lazy var tier = DeviceTier.probe()
     var graphicsPreset: GraphicsPreset {
         get {
-            // Presets remain selectable. DeviceTier only supplies the default and
-            // warning state; it must not silently rewrite the player's choice.
-            if defaults.object(forKey: "graphicsPreset") != nil {
-                return GraphicsPreset(rawValue: defaults.integer(forKey: "graphicsPreset")) ?? tier.recommended
+            if defaults.object(forKey: "graphicsPreset") != nil,
+               let preset = GraphicsPreset(rawValue: defaults.integer(forKey: "graphicsPreset")),
+               tier.allowed.contains(preset) {
+                return preset
             }
             return tier.recommended
         }
-        set { defaults.set(newValue.rawValue, forKey: "graphicsPreset") }
+        set { defaults.set(tier.allowed.contains(newValue) ? newValue.rawValue : tier.recommended.rawValue, forKey: "graphicsPreset") }
     }
     var resolutionScale: Double {
         get { defaults.object(forKey: "resolutionScale") as? Double ?? 1.0 }
@@ -180,9 +180,8 @@ final class GameSettings {
         get {
             if let cap = defaults.object(forKey: "frameRateCap") as? Int,
                tier.allowedFrameRates.contains(cap) { return cap }
-            if tier.performanceClass == .legacy { return 30 }
             if let old = defaults.object(forKey: "sixtyFPS") as? Bool { return old ? 60 : 30 }
-            return tier.performanceClass == .high ? 60 : 30
+            return 30
         }
         set { defaults.set(tier.allowedFrameRates.contains(newValue) ? newValue : 30, forKey: "frameRateCap") }
     }
@@ -196,10 +195,10 @@ final class GameSettings {
     var upscaler: UpscalerMode {
         get {
             if let raw = defaults.object(forKey: "upscalerMode") as? Int,
-               let mode = UpscalerMode(rawValue: raw) { return mode }
+               let mode = UpscalerMode(rawValue: raw), mode != .metalFX { return mode }
             return .sharpen
         }
-        set { defaults.set(newValue.rawValue, forKey: "upscalerMode") }
+        set { defaults.set((newValue == .metalFX ? UpscalerMode.sharpen : newValue).rawValue, forKey: "upscalerMode") }
     }
 
     /// Grass rendering density (0..3, or -1 auto from preset). Level 0 strips extra 3D grass for weak/4 GB devices.
@@ -207,19 +206,19 @@ final class GameSettings {
         get {
             guard defaults.object(forKey: "grassQualityLevel") != nil,
                   let level = GrassQualityLevel(rawValue: defaults.integer(forKey: "grassQualityLevel")) else {
-                return .auto
+                return .minimal
             }
             return level
         }
         set { defaults.set(newValue.rawValue, forKey: "grassQualityLevel") }
     }
 
-    /// Ambient NPC & traffic population density (0 / 10 / 20 / 50 / 100%, or -1 auto from preset).
+    /// Ambient NPC & traffic population density (0 / 10 / 25%, or -1 auto from preset).
     var populationDensity: PopulationDensityLevel {
         get {
             guard defaults.object(forKey: "populationDensityLevel") != nil,
                   let level = PopulationDensityLevel(rawValue: defaults.integer(forKey: "populationDensityLevel")) else {
-                return .auto
+                return .p10
             }
             return level
         }
@@ -231,7 +230,7 @@ final class GameSettings {
         get {
             guard defaults.object(forKey: "shadowSharpnessLevel") != nil,
                   let level = ShadowSharpnessLevel(rawValue: defaults.integer(forKey: "shadowSharpnessLevel")) else {
-                return .auto
+                return .soft
             }
             return level
         }

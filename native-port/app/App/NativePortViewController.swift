@@ -87,6 +87,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var bootedMode: GameMode?
     private var stableTimer: Timer?
     private var healthTimer: Timer?
+    private var bootLoadingOverlay: UIView?
+    private var bootProgressBar: UIProgressView?
+    private var bootProgressLabel: UILabel?
     private var mapLoadTimer: Timer?
     private var mapLoadingOverlay: UIView?
     private var mapLoadingLabel: UILabel?
@@ -105,6 +108,63 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     private var proofInputSamples = 0
     private var proofInputActive = false
     private var hardwareKeys = Set<UIKeyboardHIDUsage>()
+    private func updateBootProgress(_ progress: Float, text: String) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.bootLoadingOverlay == nil {
+                let ov = UIView(frame: self.view.bounds)
+                ov.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                ov.backgroundColor = UIColor.black.withAlphaComponent(0.92)
+
+                let title = UILabel()
+                title.translatesAutoresizingMaskIntoConstraints = false
+                title.text = "SUBIN V LITE"
+                title.font = Theme.display(22, .heavy)
+                title.textColor = .white
+                title.textAlignment = .center
+
+                let bar = UIProgressView(progressViewStyle: .default)
+                bar.translatesAutoresizingMaskIntoConstraints = false
+                bar.progressTintColor = Theme.accent
+                bar.trackTintColor = UIColor(white: 1, alpha: 0.18)
+                bar.layer.cornerRadius = 4
+                bar.clipsToBounds = true
+
+                let lbl = UILabel()
+                lbl.translatesAutoresizingMaskIntoConstraints = false
+                lbl.font = .monospacedSystemFont(ofSize: 13, weight: .medium)
+                lbl.textColor = UIColor(white: 0.88, alpha: 1)
+                lbl.textAlignment = .center
+                lbl.numberOfLines = 2
+
+                ov.addSubview(title)
+                ov.addSubview(bar)
+                ov.addSubview(lbl)
+                NSLayoutConstraint.activate([
+                    bar.centerXAnchor.constraint(equalTo: ov.centerXAnchor),
+                    bar.centerYAnchor.constraint(equalTo: ov.centerYAnchor),
+                    bar.widthAnchor.constraint(equalToConstant: 280),
+                    bar.heightAnchor.constraint(equalToConstant: 6),
+                    title.centerXAnchor.constraint(equalTo: ov.centerXAnchor),
+                    title.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16),
+                    lbl.centerXAnchor.constraint(equalTo: ov.centerXAnchor),
+                    lbl.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 12),
+                    lbl.widthAnchor.constraint(lessThanOrEqualToConstant: 340)
+                ])
+                self.view.addSubview(ov)
+                self.bootLoadingOverlay = ov
+                self.bootProgressBar = bar
+                self.bootProgressLabel = lbl
+            }
+            self.bootLoadingOverlay?.isHidden = false
+            self.bootLoadingOverlay?.alpha = 1
+            let clamped = min(max(progress, 0), 1)
+            self.bootProgressBar?.setProgress(clamped, animated: true)
+            let pct = Int((clamped * 100).rounded())
+            self.bootProgressLabel?.text = "\(text) (\(pct)%)"
+        }
+    }
+
     private func pollMapLoadingOverlay() {
         let st = PGMapGetStatus()
         if st.state == 1 {
@@ -402,11 +462,16 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         if line.hasPrefix("ASSET_WARM_PROGRESS ") {
             let parts = line.split(separator: " ")
             if parts.count >= 3 {
+                let pct = Float(parts[1]) ?? 0
                 let size = Double(parts[2]).map { String(format: "%.1f GB", $0 * 1048576 / 1_000_000_000) } ?? ""
                 launchButton.setTitle("Preparing assets… \(parts[1])% · \(size)", for: .disabled); launchButton.setNeedsUpdateConfiguration()
+                updateBootProgress(0.60 + min(max(pct / 100.0, 0), 1) * 0.25, text: "Đang nạp dữ liệu Lite Graphic & game... \(parts[1])%")
             }
         }
-        if line == "ASSET_WARM_COMPLETE" { launchButton.setTitle(L10n.text("Đang tải…"), for: .disabled); launchButton.setNeedsUpdateConfiguration() }
+        if line == "ASSET_WARM_COMPLETE" {
+            launchButton.setTitle(L10n.text("Đang tải…"), for: .disabled); launchButton.setNeedsUpdateConfiguration()
+            updateBootProgress(0.88, text: "Đang tải thế giới Los Santos...")
+        }
         if line == "WORLD_READY", ProcessInfo.processInfo.arguments.contains("--capture-world") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 35) { PGCaptureNativeFrame("optimized-world") }
         }
@@ -426,17 +491,6 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             PGSetTargetingMode(Int32(GameSettings.shared.targetingMode))
             if worldReadyAt == nil { worldReadyAt = CACurrentMediaTime() }
             GameSettings.shared.markBootStable()
-            if !mapAutoLoaded, let rel = MapXMLStore.autoLoadRelativePath, !rel.isEmpty {
-                mapAutoLoaded = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                    let docs = MapXMLStore.scanMaps()
-                    if let doc = docs.first(where: { $0.isEnabled && MapXMLStore.relativePath(of: $0.url) == rel }) {
-                        if MapXMLStore.loadIntoEngine(doc) {
-                            self?.appendLog("MAP_EDITOR: auto-loaded \(doc.name) (\(doc.items.count) items)")
-                        }
-                    }
-                }
-            }
         }
         if line == "WORLD_READY", healthTimer == nil {
             // Every 10 s: physical RAM, process usage, OS headroom and game-file reads.
@@ -444,6 +498,10 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             mapLoadTimer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in self?.pollMapLoadingOverlay() }
         }
         if line == "WORLD_READY" || line.contains("\"label\":\"First frame\"") || line.contains("\"world\":true") {
+            updateBootProgress(1.0, text: "Hoàn tất!")
+            if let ov = bootLoadingOverlay, !ov.isHidden {
+                UIView.animate(withDuration: 0.35) { ov.alpha = 0 } completion: { _ in ov.isHidden = true }
+            }
             diagnosticsOverlay?.isHidden = true
             UIView.animate(withDuration: 0.35) {
                 self.home.alpha = 0
@@ -454,6 +512,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             fpsLabel.isHidden = false
         }
         if line.hasPrefix("Native boot stopped:") || line == "iOS could not reserve the engine memory." || line.hasPrefix("Native trap") {
+            bootLoadingOverlay?.isHidden = true
             audioEngine.stop()
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             metalView.isPaused = true
@@ -503,20 +562,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             return
         }
         if !GameFolder.isChosen && !Self.isServerAddress(GameSettings.shared.assetServer) { showGameFiles(); return }
-        if OnlineSettings.enabled && OnlineSettings.server.isEmpty { showOnline(); return }
-        if GameSettings.shared.gameModeChoice == nil && !ProcessInfo.processInfo.arguments.contains("--boot-engine") {
-            let alert = UIAlertController(title: L10n.text("Chọn chế độ chơi"), message: L10n.text("Choose Story mode or Sandbox to play."), preferredStyle: .alert)
-            for mode in GameMode.allCases {
-                alert.addAction(UIAlertAction(title: mode.title, style: .default) { [weak self] _ in
-                    GameSettings.shared.gameMode = mode
-                    self?.refreshModeChoice()
-                    self?.dismiss(animated: true) { self?.startEngine() }
-                })
-            }
-            alert.addAction(UIAlertAction(title: L10n.text("Hủy"), style: .cancel))
-            present(alert, animated: true)
-            return
-        }
+        GameSettings.shared.gameMode = .story
+        OnlineSettings.enabled = false
         guard let path = EnginePaths.manifest else {
             appendLog("Asset manifest is missing from the app bundle.")
             showWhenFree(title: L10n.text("Không thể vào game"), message: L10n.text("Ứng dụng thiếu danh sách dữ liệu game. Vui lòng cài lại bản IPA đầy đủ."))
@@ -535,16 +582,14 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         } else {
             localData = nil
         }
-        let mode = GameSettings.shared.gameMode
-        guard OnlineSettings.configure(mode: mode) else {
-            showWhenFree(title: L10n.text("Máy chủ online"), message: L10n.text("Máy chủ không hợp lệ"))
-            return
-        }
+        let mode: GameMode = .story
+        _ = OnlineSettings.configure(mode: mode)
         metalView.isPaused = true
         metalView.delegate = nil
         // Dawn owns the drawable size from here; MTKView must not reset it on layout.
         metalView.autoResizeDrawable = false
         PGAttachMetalLayer(Unmanaged.passUnretained(metalView.layer).toOpaque())
+        updateBootProgress(0.15, text: "Đang áp dụng cấu hình SUBIN V LITE...")
         launchButton.isEnabled = false
         home.settingsButton.isHidden = true
         home.layoutButton.isHidden = true
@@ -758,6 +803,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             dlcData = ModRuntime.defaultDlcList(from: baseManifestURL)
         }
         if let dlcData {
+            updateBootProgress(0.35, text: "Đang nạp gói Lite Graphic & Mod Xe...")
             let modsDir = ModManagerViewController.modsDirectory
             let runtimeDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("mod_runtime")
             do {
@@ -779,7 +825,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 appendLog("ModRuntime Lỗi: \(error.localizedDescription)")
             }
         }
-        ReShadeSettings.applyToRenderer()
+        updateBootProgress(0.60, text: "Đang khởi tạo engine GTA V...")
         AssetPreloader.shared.engineRunning = true
         effectiveManifest.withCString { manifest in
             root.withCString { PGStartEngine(manifest, $0, engineLog, Unmanaged.passUnretained(self).toOpaque()) }

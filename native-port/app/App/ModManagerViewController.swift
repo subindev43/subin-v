@@ -88,7 +88,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return 6 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod, ReShade PC, Map Editor
+        case 0: return 4 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod (Lite: bỏ ReShade & Map Editor)
         case 1: return max(1, modFiles.count) // Tệp mod đã cài
         case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count // Gọi xe (Custom + Add-ons + Mặc định)
         default: return 0
