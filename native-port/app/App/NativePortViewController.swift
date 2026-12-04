@@ -1688,8 +1688,8 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     }
 
     private func applyCheat(_ code: String, mode: CheatInputMode = .auto) {
-        guard !MugoatOnlineEnabled() && (bootedMode ?? GameSettings.shared.gameMode) != .sandbox else {
-            showCheatToast(L10n.text("Mã cheat không dùng được trong Tự do & Online (gọi xe vẫn dùng được khi offline)"))
+        guard !MugoatOnlineEnabled() else {
+            showCheatToast(L10n.text("Mã cheat không dùng được trong Online (gọi xe vẫn dùng được khi offline)"))
             return
         }
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
