@@ -862,7 +862,7 @@ final class TouchControlsView: UIView {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { PGSetKey(0x08, false) }
                 }
             } else if PGLastInputDevice() == -4, (promptActive || context == .menu || phoneDock) {
-                let vk: UInt32 = button === up ? 0x26 : button === down ? 0x28 : button === left ? 0x25 : 0x27
+                let vk: UInt8 = button === up ? 0x26 : button === down ? 0x28 : button === left ? 0x25 : 0x27
                 PGSetKey(vk, true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { PGSetKey(vk, false) }
             }
