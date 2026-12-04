@@ -334,8 +334,16 @@ static void commit(CommitReason reason, id<CAMetalDrawable> drawable = nil) {
 		return;
 	}
 	id<MTLCommandBuffer> cb = commandBuffer();
-	// Plain present avoids ProMotion vsync miss stutter (from 40 -> 20 FPS).
-	if (drawable) [cb presentDrawable:drawable];
+	// Let CAMetalLayer schedule the drawable instead of sleeping the render thread.
+	// afterMinimumDuration keeps 30/60 FPS cadence stable on 120 Hz ProMotion
+	// displays and avoids jitter from usleep-based pacing.
+	if (drawable) {
+		double interval = presentInterval.load(std::memory_order_relaxed);
+		if (interval > 0.0 && interval <= 0.1)
+			[cb presentDrawable:drawable afterMinimumDuration:interval];
+		else
+			[cb presentDrawable:drawable];
+	}
 	uint64_t serial = R->serial++;
 	auto *callbacks = new std::vector<std::function<void()>>();
 	callbacks->swap(R->onComplete);
@@ -2270,28 +2278,10 @@ static void present(uint32_t texId) {
 	if (R->lastPresentMs) frameReportsRecord(tn, tn - R->lastPresentMs, d, R->worldSent, R->work);
 	R->lastPresentMs = tn;
 	R->work = FrameWork();
-	// Phase-locked ProMotion cadence pacing only after WORLD_READY (never during loading, never stalling Metal callbacks).
-	double pacedNow = CACurrentMediaTime();
-	double paceInterval = presentInterval.load(std::memory_order_relaxed);
-	static double paceTarget = 0, lastInterval = 0;
-	if (R->worldSent && paceInterval > 0.0) {
-		if (paceInterval != lastInterval || paceTarget <= 0.0) {
-			paceTarget = pacedNow;
-			lastInterval = paceInterval;
-		}
-		double next = paceTarget + paceInterval;
-		if (pacedNow < next) {
-			double remain = next - pacedNow;
-			if (remain > 0.0005 && remain < 0.05) usleep((useconds_t)(remain * 1e6));
-			paceTarget = next;
-		} else {
-			// Late by less than one period: present immediately preserving phase; stutter >= 1 period: resync cadence.
-			paceTarget = (pacedNow - next < paceInterval) ? next : pacedNow;
-		}
-	} else {
-		paceTarget = 0;
-		lastInterval = 0;
-	}
+	// Frame cadence is scheduled by CAMetalLayer's afterMinimumDuration in commit().
+	// Do not sleep the renderer thread here: a second software pacer can miss a
+	// ProMotion refresh and turn a single late frame into visible judder.
+
 }
 
 // ---- object creation ----------------------------------------------------------------------------------------------------
