@@ -117,6 +117,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("SetPedCanBeTargetted", "ped_commands::CommandSetPedCanBeTargetted(int, bool)"),
     ("SetCanAttackFriendly", "ped_commands::CommandSetCanAttackFriendly(int, bool, bool)"),
     ("PlayerId", "player_commands::CommandPlayerId()"),
+    ("SetPlayerModel", "player_commands::CommandSetPlayerModel(int, int)"),
     ("IsPlayerFreeAiming", "player_commands::CommandIsPlayerFreeAiming(int)"),
     ("GetGameplayCamCoord", "camera_commands::CommandGetGameplayCamCoord()"),
     ("GetGameplayCamRot", "camera_commands::CommandGetGameplayCamRot(int)"),

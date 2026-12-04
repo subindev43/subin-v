@@ -49,6 +49,7 @@ enum CheatInputMode: String, CaseIterable, Identifiable {
 enum CheatMenuTab: String, CaseIterable, Identifiable {
     case cheats = "Lệnh Cheat"
     case spawner = "🚗 Triệu hồi Xe"
+    case skins = "🧍 Skin Ped"
     var id: String { rawValue }
 }
 
@@ -98,12 +99,15 @@ struct CheatMenuView: View {
     @State private var selectedCategory: String = "Tất cả"
     @State private var customCode = ""
     @State private var customVehicleModel = ""
+    @State private var customPedModel = ""
     @State private var searchText = ""
     @State private var inputMode: CheatInputMode = .console
     @State private var toastMessage: String?
     @State private var modVehicles: [String] = []
+    @State private var modPeds: [String] = []
     let onApply: (String, CheatInputMode) -> Void
     var onSpawnVehicle: ((String) -> Void)? = nil
+    var onSetPlayerSkin: ((String) -> Void)? = nil
     var onOpenMods: (() -> Void)? = nil
     var onOpenMapEditor: (() -> Void)? = nil
 
@@ -138,6 +142,12 @@ struct CheatMenuView: View {
         return modVehicles.filter { $0.lowercased().contains(q) }
     }
 
+    private var filteredModPeds: [String] {
+        let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return modPeds }
+        return modPeds.filter { $0.lowercased().contains(q) }
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(
@@ -164,7 +174,9 @@ struct CheatMenuView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear {
-            modVehicles = ModRuntime.catalog(ModManagerViewController.modsDirectory, validateResources: false).vehicleModels
+            let cat = ModRuntime.catalog(ModManagerViewController.modsDirectory, validateResources: false)
+            modVehicles = cat.vehicleModels
+            modPeds = cat.pedModels
         }
         .overlay(alignment: .bottom) {
             if let msg = toastMessage {
@@ -510,7 +522,7 @@ struct CheatMenuView: View {
                     }
                     .padding(.bottom, 10)
                 }
-            } else {
+            } else if selectedTab == .spawner {
                 // Custom vehicle spawner input
                 HStack(spacing: 8) {
                     TextField("Nhập model xe (vd: mbslk, sultan, t20, oppressor2)", text: $customVehicleModel)
@@ -555,6 +567,63 @@ struct CheatMenuView: View {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                             ForEach(filteredVehicles) { v in
                                 vehicleCard(name: v.name, model: v.model, tag: v.category, icon: v.icon, accent: NeonPalette.cyan)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 10)
+                }
+            } else {
+                // Custom ped skin input
+                HStack(spacing: 8) {
+                    TextField("Nhập tên skin ped (vd: player_zero, s_m_y_cop_01, tên addon)", text: $customPedModel)
+                        .font(.caption)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.stroke, lineWidth: 1))
+                        .cornerRadius(10)
+
+                    Button("Đổi Skin") {
+                        let m = customPedModel.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !m.isEmpty else { return }
+                        setPlayerSkin(m)
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(Color(red: 0.070, green: 0.015, blue: 0.110))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(NeonPalette.purple)
+                    .cornerRadius(10)
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !filteredModPeds.isEmpty {
+                            Text("🌟 SKIN PED ADD-ON ĐÃ CÀI (DLC)")
+                                .font(.caption2.bold())
+                                .foregroundColor(NeonPalette.amber)
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                                ForEach(filteredModPeds, id: \.self) { model in
+                                    pedCard(name: "Skin Mod: \(model.uppercased())", model: model, tag: "DLC PED", icon: "person.fill.badge.plus", accent: NeonPalette.amber)
+                                }
+                            }
+                        }
+
+                        Text("👤 NHÂN VẬT & SKIN PHỔ BIẾN")
+                            .font(.caption2.bold())
+                            .foregroundColor(NeonPalette.purple)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach([
+                                ("Michael", "player_zero", "Chính"),
+                                ("Franklin", "player_one", "Chính"),
+                                ("Trevor", "player_two", "Chính"),
+                                ("Cảnh sát LSPD", "s_m_y_cop_01", "NPC"),
+                                ("Đặc nhiệm SWAT", "s_m_y_swat_01", "NPC"),
+                                ("Juggernaut", "u_m_y_juggernaut_01", "Heavy")
+                            ], id: \.1) { item in
+                                pedCard(name: item.0, model: item.1, tag: item.2, icon: "person.fill", accent: NeonPalette.purple)
                             }
                         }
                     }
@@ -681,6 +750,64 @@ struct CheatMenuView: View {
         dismiss()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             onSpawnVehicle?(clean)
+        }
+    }
+
+    private func pedCard(name: String, model: String, tag: String, icon: String, accent: Color) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.caption)
+                .foregroundColor(accent)
+                .frame(width: 24, height: 24)
+                .background(accent.opacity(0.16))
+                .cornerRadius(6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.caption.bold())
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(model)
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.60))
+                    Text("• \(tag)")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(accent.opacity(0.9))
+                }
+            }
+            Spacer(minLength: 4)
+            Button {
+                setPlayerSkin(model)
+            } label: {
+                Text("Đổi Skin")
+                    .font(.caption2.bold())
+                    .foregroundColor(Color(red: 0.070, green: 0.015, blue: 0.110))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(accent)
+                    .cornerRadius(8)
+            }
+        }
+        .padding(10)
+        .background(NeonPalette.card)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.28), lineWidth: 1))
+        .cornerRadius(12)
+    }
+
+    private func setPlayerSkin(_ model: String) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if MugoatOnlineEnabled() {
+            withAnimation { toastMessage = "Không thể đổi skin trong Multiplayer Online!" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                withAnimation { toastMessage = nil }
+            }
+            return
+        }
+        let clean = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !clean.isEmpty else { return }
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            onSetPlayerSkin?(clean)
         }
     }
 }

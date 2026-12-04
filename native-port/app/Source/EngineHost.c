@@ -1172,6 +1172,91 @@ int PGSpawnVehicleStatus(void) {
   return atomic_load(&pg_spawn_status);
 }
 
+static atomic_int pg_skin_status = 0; // 0 = idle, 1 = pending, 2 = done, -1 = failed
+static uint32_t pg_skin_model_hash = 0;
+static char pg_skin_model_name[64] = {0};
+static int pg_skin_frames = 0;
+static pthread_mutex_t pg_skin_lock = PTHREAD_MUTEX_INITIALIZER;
+
+bool PGSetPlayerSkin(const char *modelName) {
+  if (!modelName || !*modelName) return false;
+  pthread_mutex_lock(&pg_skin_lock);
+  if (atomic_load(&pg_skin_status) == 1) {
+    pthread_mutex_unlock(&pg_skin_lock);
+    return false;
+  }
+  while (*modelName == ' ' || *modelName == '\t') modelName++;
+  strncpy(pg_skin_model_name, modelName, sizeof(pg_skin_model_name) - 1);
+  pg_skin_model_name[sizeof(pg_skin_model_name) - 1] = '\0';
+  int len = (int)strlen(pg_skin_model_name);
+  while (len > 0 && (pg_skin_model_name[len - 1] == ' ' || pg_skin_model_name[len - 1] == '\t' || pg_skin_model_name[len - 1] == '\r' || pg_skin_model_name[len - 1] == '\n')) {
+    pg_skin_model_name[--len] = '\0';
+  }
+  if (pg_skin_model_name[0] == '0' && (pg_skin_model_name[1] == 'x' || pg_skin_model_name[1] == 'X')) {
+    pg_skin_model_hash = (uint32_t)strtoul(pg_skin_model_name, NULL, 16);
+  } else {
+    pg_skin_model_hash = pg_joaat(pg_skin_model_name);
+  }
+  pg_skin_frames = 0;
+  atomic_store(&pg_skin_status, 1);
+  pthread_mutex_unlock(&pg_skin_lock);
+  char msg[128];
+  snprintf(msg, sizeof msg, "Player skin requested: %s (hash 0x%08X / %u)", pg_skin_model_name, pg_skin_model_hash, pg_skin_model_hash);
+  pg_log(msg);
+  return true;
+}
+
+int PGSetPlayerSkinStatus(void) {
+  return atomic_load(&pg_skin_status);
+}
+
+static void pg_process_player_skin(w2c_game *instance) {
+  if (atomic_load(&pg_skin_status) != 1) return;
+  pthread_mutex_lock(&pg_skin_lock);
+  uint32_t model = pg_skin_model_hash;
+  pg_skin_frames++;
+  uint64_t previous = pg_enter_script(instance, true);
+  MugoatValue reqArgs[1] = { mg_u32(model) };
+  if (pg_skin_frames == 1 && !mg_call_u32(instance, "mp:IsModelInCdimage", reqArgs, 1)) {
+    pg_test_leave_script(instance, previous);
+    char msg[128];
+    snprintf(msg, sizeof msg, "Set player skin: %s (0x%08X) is not in cdimage / DLC not loaded", pg_skin_model_name, model);
+    pg_log(msg);
+    atomic_store(&pg_skin_status, -1);
+    pthread_mutex_unlock(&pg_skin_lock);
+    return;
+  }
+  if (pg_skin_frames == 1 || (pg_skin_frames % 120) == 0) {
+    mg_call_void(instance, "mp:RequestModel", reqArgs, 1);
+  }
+  if (!mg_call_u32(instance, "mp:HasModelLoaded", reqArgs, 1)) {
+    pg_test_leave_script(instance, previous);
+    if (pg_skin_frames > 1800) {
+      char msg[128];
+      snprintf(msg, sizeof msg, "Set player skin timed out loading %s (0x%08X)", pg_skin_model_name, model);
+      pg_log(msg);
+      atomic_store(&pg_skin_status, -1);
+    }
+    pthread_mutex_unlock(&pg_skin_lock);
+    return;
+  }
+  uint32_t playerId = mg_call_u32(instance, "mp:PlayerId", NULL, 0);
+  MugoatValue skinArgs[2] = { mg_u32(playerId), mg_u32(model) };
+  mg_call_void(instance, "mp:SetPlayerModel", skinArgs, 2);
+  uint32_t newPed = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
+  if (newPed) {
+    MugoatValue varArgs[1] = { mg_u32(newPed) };
+    mg_call_void(instance, "mp:SetPedDefaultComponentVariation", varArgs, 1);
+  }
+  mg_call_void(instance, "mp:SetModelAsNoLongerNeeded", reqArgs, 1);
+  pg_test_leave_script(instance, previous);
+  char ok[128];
+  snprintf(ok, sizeof ok, "Set player skin applied: %s (0x%08X)", pg_skin_model_name, model);
+  pg_log(ok);
+  atomic_store(&pg_skin_status, 2);
+  pthread_mutex_unlock(&pg_skin_lock);
+}
+
 static void pg_process_vehicle_spawn(w2c_game *instance) {
   if (atomic_load(&pg_spawn_status) != 1) return;
   pthread_mutex_lock(&pg_spawn_lock);
@@ -2324,6 +2409,7 @@ void pg_virtual_pad_apply(w2c_game *instance, uint64_t pad) {
     pg_apply_targeting_mode(instance);
     pg_keep_on_test_map(instance);
     pg_process_vehicle_spawn(instance);
+    pg_process_player_skin(instance);
     pg_process_map_ops(instance);
     pg_process_vehicle_exit(instance);
     pg_process_force_skip_scene(instance);

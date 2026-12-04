@@ -130,6 +130,8 @@ struct ModPack {
     let models: [String]
     /// Only the <modelName> entries of its vehicles.meta: the names that can be spawned as vehicles.
     let vehicleModels: [String]
+    /// Only the <Name> / <ModelName> entries of its peds.meta: add-on ped skins.
+    let pedModels: [String]
     let archive: RPFArchive
     let setup2Entry: RPFArchive.Entry
     let contentEntry: RPFArchive.Entry
@@ -171,12 +173,33 @@ struct ModPack {
         // Texture dictionaries (…_mods, vehshare…) and ped names are not vehicles: listing them in the
         // spawner made most "Xe Mod" rows fail while NPCs drove the real model.
         self.vehicleModels = models.sorted()
+        var pedSet = Set<String>()
         for entry in archive.entries where entry.path.hasSuffix("peds.meta") {
             let meta = try? ModXML.read(archive.metadata(entry))
             for model in (meta?.values["ModelName"] ?? []) + (meta?.values["Name"] ?? []) {
-                let model = model.lowercased(); if Self.validName(model) { models.insert(model) }
+                let model = model.lowercased()
+                if Self.validName(model) {
+                    pedSet.insert(model)
+                    models.insert(model)
+                }
             }
         }
+        if pedSet.isEmpty {
+            for rpf in archive.entries where rpf.path.hasSuffix(".rpf") {
+                guard let sub = try? archive.nested(rpf) else { continue }
+                for entry in sub.entries where entry.path.hasSuffix("peds.meta") {
+                    let meta = try? ModXML.read(sub.metadata(entry))
+                    for model in (meta?.values["ModelName"] ?? []) + (meta?.values["Name"] ?? []) {
+                        let model = model.lowercased()
+                        if Self.validName(model) {
+                            pedSet.insert(model)
+                            models.insert(model)
+                        }
+                    }
+                }
+            }
+        }
+        self.pedModels = pedSet.sorted()
         var hasNonModelAssets = !models.isEmpty
         if validateResources {
             for entry in archive.entries where entry.path.hasSuffix(".rpf") {

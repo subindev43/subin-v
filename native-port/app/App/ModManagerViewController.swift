@@ -84,13 +84,14 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     // MARK: - Table view data source
 
-    override func numberOfSections(in tableView: UITableView) -> Int { 3 }
+    override func numberOfSections(in tableView: UITableView) -> Int { 4 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return 4 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod (Lite: bỏ ReShade & Map Editor)
         case 1: return max(1, modFiles.count) // Tệp mod đã cài
         case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count // Gọi xe (Custom + Add-ons + Mặc định)
+        case 3: return 1 + dlcCatalog.pedModels.count // Đổi Skin Ped (Custom + Add-on peds.meta)
         default: return 0
         }
     }
@@ -100,6 +101,7 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
         case 0: return L10n.text("Cài đặt & Tệp Mod")
         case 1: return L10n.text("Danh sách Mod đã cài") + " · \(modFiles.count)"
         case 2: return L10n.text("Gọi phương tiện & Xe Mod (DLC Spawner)")
+        case 3: return L10n.text("Đổi Skin Ped Add-on (peds.meta)") + " · \(dlcCatalog.pedModels.count)"
         default: return nil
         }
     }
@@ -110,6 +112,8 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
             return L10n.text("Chép tệp mod (.rpf, .meta, .yft, .ytd) vào Tệp › Trên iPhone › SUBIN V › mods. Với tệp nén, bấm Nhập Mod để giải nén. Tệp hướng dẫn .txt không được tính là mod.")
         case 2:
             return L10n.text("Bấm vào phương tiện để triệu hồi ngay trước mặt nhân vật. Có thể nhập tên model bất kỳ từ bản mod hoặc GTA V gốc.")
+        case 3:
+            return L10n.text("Bấm vào skin ped add-on từ dlc.rpf hoặc nhập tên model ped (vd: player_zero, s_m_y_cop_01, hoặc tên skin mod) để đổi ngoại hình nhân vật.")
         default: return nil
         }
     }
@@ -221,6 +225,22 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 }
             }
 
+        case 3:
+            if indexPath.row == 0 {
+                cell.textLabel?.text = L10n.text("Đổi Skin theo tên Model (Custom Ped…)")
+                cell.detailTextLabel?.text = L10n.text("Nhập tên model ped add-on hoặc gốc (vd: player_zero, s_m_y_cop_01…)")
+                cell.imageView?.image = UIImage(systemName: "person.crop.circle.badge.plus")
+                cell.imageView?.tintColor = Theme.accent
+                cell.accessoryType = .disclosureIndicator
+            } else if indexPath.row <= dlcCatalog.pedModels.count {
+                let model = dlcCatalog.pedModels[indexPath.row - 1]
+                cell.textLabel?.text = "Skin Mod: \(model.uppercased())"
+                cell.detailTextLabel?.text = L10n.text("Skin Ped từ gói DLC Add-on (peds.meta). Bấm để đổi ngay.")
+                cell.imageView?.image = UIImage(systemName: "person.fill.checkmark")
+                cell.imageView?.tintColor = .systemYellow
+                cell.accessoryType = .disclosureIndicator
+            }
+
         default: break
         }
 
@@ -269,6 +289,14 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 if index < defaultVehicles.count {
                     spawnVehicle(named: defaultVehicles[index].model)
                 }
+            }
+
+        case 3:
+            if indexPath.row == 0 {
+                promptCustomPedSkin()
+            } else if indexPath.row <= dlcCatalog.pedModels.count {
+                let model = dlcCatalog.pedModels[indexPath.row - 1]
+                setPlayerSkin(named: model)
             }
 
         default: break
@@ -465,6 +493,44 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
         alert.addAction(UIAlertAction(title: L10n.text("Gọi xe ngay"), style: .default) { [weak self, weak alert] _ in
             guard let text = alert?.textFields?.first?.text else { return }
             self?.spawnVehicle(named: text)
+        })
+        alert.addAction(UIAlertAction(title: L10n.text("Hủy"), style: .cancel))
+        present(alert, animated: true)
+    }
+
+    private func setPlayerSkin(named model: String) {
+        guard engineRunning else {
+            showAlert(L10n.text("Chưa vào game"), L10n.text("Vui lòng khởi động và vào game trước khi đổi skin nhân vật."))
+            return
+        }
+        guard !MugoatOnlineEnabled() else {
+            showAlert(L10n.text("Không khả dụng"), L10n.text("Không thể đổi skin trong Online."))
+            return
+        }
+        let cleanModel = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !cleanModel.isEmpty else { return }
+        let started = cleanModel.withCString { PGSetPlayerSkin($0) }
+        if started {
+            showAlert(L10n.text("Đã đổi Skin Ped"), String(format: L10n.text("Đang nạp skin '%@'. Nhân vật sẽ biến đổi ngay!"), cleanModel))
+        } else {
+            showAlert(L10n.text("Hệ thống bận"), L10n.text("Đang trong quá trình đổi skin khác. Vui lòng thử lại sau giây lát."))
+        }
+    }
+
+    private func promptCustomPedSkin() {
+        let alert = UIAlertController(
+            title: L10n.text("Đổi Skin Ped theo tên Model"),
+            message: L10n.text("Nhập tên model ped add-on từ peds.meta hoặc GTA V gốc (ví dụ: player_zero, s_m_y_cop_01):"),
+            preferredStyle: .alert
+        )
+        alert.addTextField { tf in
+            tf.placeholder = "player_zero, s_m_y_cop_01..."
+            tf.autocapitalizationType = .none
+            tf.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: L10n.text("Đổi Skin ngay"), style: .default) { [weak self, weak alert] _ in
+            guard let text = alert?.textFields?.first?.text else { return }
+            self?.setPlayerSkin(named: text)
         })
         alert.addAction(UIAlertAction(title: L10n.text("Hủy"), style: .cancel))
         present(alert, animated: true)

@@ -9,9 +9,11 @@ enum ModRuntime {
         var models: [String] { packs.flatMap(\.models).sorted() }
         /// Spawnable vehicle model names (vehicles.meta), for the spawner lists.
         var vehicleModels: [String] { packs.flatMap(\.vehicleModels).sorted() }
+        /// Add-on ped skin model names (peds.meta), for the player skin switcher.
+        var pedModels: [String] { packs.flatMap(\.pedModels).sorted() }
     }
     static func catalog(_ directory: URL, validateResources: Bool = true) -> Catalog {
-        var result = Catalog(), names = Set<String>(), vehicleModels = Set<String>()
+        var result = Catalog(), names = Set<String>(), vehicleModels = Set<String>(), pedModels = Set<String>()
         let files = ModFiles.scan(directory).filter { $0.isEnabled && $0.url.pathExtension.lowercased() == "rpf" }.sorted { $0.name < $1.name }
         for file in files {
             do {
@@ -25,6 +27,7 @@ enum ModRuntime {
                     result.problems.append(file.name + ": Cảnh báo trùng model xe (\(dupVehicles.sorted().joined(separator: ", "))) — vẫn nạp gói.")
                 }
                 vehicleModels.formUnion(pack.vehicleModels)
+                pedModels.formUnion(pack.pedModels)
                 result.packs.append(pack)
             } catch let error as ModError {
                 if file.url.lastPathComponent.lowercased() == "dlc.rpf" || error.message.contains("Enhanced") || error.message.contains("mã hóa") || error.message.contains("Trùng") {

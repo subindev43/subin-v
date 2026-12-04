@@ -119,6 +119,8 @@ uint64_t PGMemoryBudgetEvictions(void);
 void PGAssetHealth(uint64_t out[6]);
 bool PGSpawnVehicle(const char *modelName);
 int PGSpawnVehicleStatus(void);
+bool PGSetPlayerSkin(const char *modelName);
+int PGSetPlayerSkinStatus(void);
 void PGEmergencyExitVehicle(int mode);
 void PGForceSkipScene(void);
 

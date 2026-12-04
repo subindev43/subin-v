@@ -1545,6 +1545,9 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             onSpawnVehicle: { [weak self] model in
                 self?.spawnVehicle(model)
             },
+            onSetPlayerSkin: { [weak self] model in
+                self?.setPlayerSkin(model)
+            },
             onOpenMods: { [weak self] in
                 guard let self else { return }
                 if let presented = self.presentedViewController {
@@ -1640,6 +1643,44 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 self.appendLog("Vehicle spawn failed: \(model)")
             case 1 where attempt < 140:
                 self.watchVehicleSpawn(model, attempt: attempt + 1)
+            default:
+                break
+            }
+        }
+    }
+
+    private func setPlayerSkin(_ model: String) {
+        guard !MugoatOnlineEnabled() else {
+            showCheatToast(L10n.text("Không thể đổi skin ped trong Multiplayer Online!"))
+            return
+        }
+        let clean = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !clean.isEmpty else { return }
+        guard engineStarted else {
+            showCheatToast(L10n.text("Cần vào game trước khi đổi skin nhân vật"))
+            return
+        }
+        let started = clean.withCString { PGSetPlayerSkin($0) }
+        if started {
+            showCheatToast(String(format: L10n.text("Đang đổi skin: %@"), clean))
+            appendLog("Player skin requested: \(clean)")
+            watchPlayerSkin(clean)
+        } else {
+            showCheatToast(L10n.text("Hệ thống đang bận đổi skin khác!"))
+        }
+    }
+
+    private func watchPlayerSkin(_ model: String, attempt: Int = 0) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            switch PGSetPlayerSkinStatus() {
+            case 2:
+                self.showCheatToast(String(format: L10n.text("Đã đổi skin: %@"), model))
+            case -1:
+                self.showCheatToast(String(format: L10n.text("Không đổi được skin '%@': sai tên model hoặc mod chưa được nạp (khởi động lại game sau khi cài mod)"), model))
+                self.appendLog("Player skin failed: \(model)")
+            case 1 where attempt < 140:
+                self.watchPlayerSkin(model, attempt: attempt + 1)
             default:
                 break
             }
