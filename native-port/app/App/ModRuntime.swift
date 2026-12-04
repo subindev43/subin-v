@@ -186,10 +186,36 @@ enum ModRuntime {
             if existingLower.contains(item.target.lowercased()) { continue }
             if let url = Bundle.main.url(forResource: item.name, withExtension: item.ext, subdirectory: "LiteBeta")
                 ?? Bundle.main.url(forResource: item.name, withExtension: item.ext) {
-                result.append((item.target, url))
+                if item.target == "common/data/ui/frontend.xml", GameSettings.shared.minimapTop,
+                   let topURL = Self.minimapTopFrontendURL(from: url) {
+                    result.append((item.target, topURL))
+                } else {
+                    result.append((item.target, url))
+                }
             }
         }
         return result
+    }
+
+    private static func minimapTopFrontendURL(from source: URL) -> URL? {
+        guard var text = try? String(contentsOf: source, encoding: .utf8),
+              let startRange = text.range(of: "<minimap "),
+              let endRange = text.range(of: "</minimap>", range: startRange.upperBound..<text.endIndex) else {
+            return nil
+        }
+        let block = text[startRange.lowerBound..<endRange.upperBound]
+        let patchedBlock = block.replacingOccurrences(of: "alignY=\"B\"", with: "alignY=\"T\"")
+        text.replaceSubrange(startRange.lowerBound..<endRange.upperBound, with: patchedBlock)
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let outDir = caches.appendingPathComponent("LiteBeta", isDirectory: true)
+        try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        let outURL = outDir.appendingPathComponent("frontend_top.xml")
+        do {
+            try text.write(to: outURL, atomically: true, encoding: .utf8)
+            return outURL
+        } catch {
+            return nil
+        }
     }
 
     /// Builds a manifest overlay. Original game files and their sizes remain untouched.

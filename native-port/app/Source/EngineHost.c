@@ -1428,6 +1428,15 @@ static bool pg_clock_req = false;
 static int32_t pg_clock_h = 12, pg_clock_m = 0;
 static int32_t pg_cash_add_req = 0;
 static bool pg_wp_tp_req = false;
+static bool pg_wp_probe_active = false;
+static int pg_wp_probe_frames = 0;
+static float pg_wp_probe_x = 0.0f;
+static float pg_wp_probe_y = 0.0f;
+static atomic_bool pg_clear_wanted_req = false;
+static atomic_bool pg_never_wanted_enabled = false;
+static atomic_bool pg_never_wanted_restore = false;
+static atomic_bool pg_god_mode_enabled = false;
+static atomic_bool pg_god_mode_restore = false;
 static bool pg_map_auto_tp_on_done = false;
 static float pg_map_done_x = 0, pg_map_done_y = 0, pg_map_done_z = 0;
 static bool pg_map_loading_faded = false;
@@ -1642,6 +1651,28 @@ void PGTeleportToWaypoint(void) {
   pthread_mutex_unlock(&pg_map_lock);
 }
 
+void PGClearWantedLevel(void) {
+  atomic_store(&pg_clear_wanted_req, true);
+}
+
+void PGSetNeverWanted(bool enabled) {
+  atomic_store(&pg_never_wanted_enabled, enabled);
+  if (!enabled) atomic_store(&pg_never_wanted_restore, true);
+}
+
+bool PGGetNeverWanted(void) {
+  return atomic_load(&pg_never_wanted_enabled);
+}
+
+void PGSetGodMode(bool enabled) {
+  atomic_store(&pg_god_mode_enabled, enabled);
+  if (!enabled) atomic_store(&pg_god_mode_restore, true);
+}
+
+bool PGGetGodMode(void) {
+  return atomic_load(&pg_god_mode_enabled);
+}
+
 static void pg_map_teleport_player(w2c_game *instance, float x, float y, float z) {
   uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
   if (!ped || !pg_map_scratch) return;
@@ -1711,7 +1742,7 @@ PGMapStatus PGMapGetStatus(void) {
 static void pg_process_map_ops(w2c_game *instance) {
   if (!atomic_load(&inputBlock)) return;
   pthread_mutex_lock(&pg_map_lock);
-  bool anyWork = pg_map_unload_req || pg_map_tp_req || pg_clock_req || pg_cash_add_req > 0 || pg_wp_tp_req || pg_map_editor_spawn.active || pg_map_edit_req.active || (pg_map_committed && pg_map_cursor < pg_map_queue_count);
+  bool anyWork = pg_map_unload_req || pg_map_tp_req || pg_clock_req || pg_cash_add_req > 0 || pg_wp_tp_req || pg_wp_probe_active || pg_map_editor_spawn.active || pg_map_edit_req.active || (pg_map_committed && pg_map_cursor < pg_map_queue_count);
   if (!anyWork) {
     pthread_mutex_unlock(&pg_map_lock);
     return;
@@ -1779,21 +1810,49 @@ static void pg_process_map_ops(w2c_game *instance) {
       mg_call_void(instance, "mp:GetBlipInfoIdCoord", cArgs, 2);
       float *coords = pg_pointer(&env, pg_map_scratch, 24);
       float wx = coords[0], wy = coords[2], wz = coords[4];
-      float targetZ = wz > 1.0f ? wz : 80.0f;
-      static const float heights[6] = { 800.0f, 600.0f, 400.0f, 200.0f, 100.0f, 50.0f };
-      for (int h = 0; h < 6; h++) {
+      float targetZ = wz > 1.0f ? wz : 220.0f;
+      bool foundGround = false;
+      static const float heights[7] = { 1000.0f, 800.0f, 600.0f, 400.0f, 200.0f, 100.0f, 50.0f };
+      for (int h = 0; h < 7; h++) {
         float *gz = pg_pointer(&env, pg_map_scratch + 64, 4);
         *gz = 0.0f;
         MugoatValue gzArgs[5] = { mg_f32(wx), mg_f32(wy), mg_f32(heights[h]), mg_u64(pg_map_scratch + 64), mg_u32(0) };
-        if (mg_call_u32(instance, "mp:GetGroundZFor3dCoord", gzArgs, 5)) {
+        if (mg_call_u32(instance, "mp:GetGroundZFor3dCoord", gzArgs, 5) && *gz > -100.0f) {
           targetZ = *gz;
+          foundGround = true;
           break;
         }
       }
       pg_map_teleport_player(instance, wx, wy, targetZ);
-      pg_log("LiteCheat: Teleported to Waypoint");
+      if (!foundGround) {
+        pg_wp_probe_active = true;
+        pg_wp_probe_frames = 0;
+        pg_wp_probe_x = wx;
+        pg_wp_probe_y = wy;
+      }
+      char msg[128];
+      snprintf(msg, sizeof msg, "LiteCheat: Waypoint TP (%.1f, %.1f, %.1f, ground=%d)", wx, wy, targetZ, foundGround ? 1 : 0);
+      pg_log(msg);
     } else {
       pg_log("LiteCheat: No active Waypoint blip found");
+    }
+  }
+
+  if (pg_wp_probe_active && pg_map_scratch) {
+    pg_wp_probe_frames++;
+    static const float heights[7] = { 1000.0f, 800.0f, 600.0f, 400.0f, 200.0f, 100.0f, 50.0f };
+    for (int h = 0; h < 7; h++) {
+      float *gz = pg_pointer(&env, pg_map_scratch + 64, 4);
+      *gz = 0.0f;
+      MugoatValue gzArgs[5] = { mg_f32(pg_wp_probe_x), mg_f32(pg_wp_probe_y), mg_f32(heights[h]), mg_u64(pg_map_scratch + 64), mg_u32(0) };
+      if (mg_call_u32(instance, "mp:GetGroundZFor3dCoord", gzArgs, 5) && *gz > -100.0f) {
+        pg_map_teleport_player(instance, pg_wp_probe_x, pg_wp_probe_y, *gz);
+        pg_wp_probe_active = false;
+        break;
+      }
+    }
+    if (pg_wp_probe_frames > 60) {
+      pg_wp_probe_active = false;
     }
   }
 
@@ -2407,6 +2466,58 @@ static void pg_next_aircraft_weapon(w2c_game *instance) {
   snprintf(line, sizeof line, "Aircraft weapon: no other weapon on this aircraft (current 0x%x%s).", current, found ? "" : ", none");
   pg_log(line);
 }
+static void pg_process_lite_cheats(w2c_game *instance) {
+  static int lite_tick = 0;
+  lite_tick++;
+  bool clearReq = atomic_exchange(&pg_clear_wanted_req, false);
+  bool neverWanted = atomic_load(&pg_never_wanted_enabled);
+  bool restoreWanted = atomic_exchange(&pg_never_wanted_restore, false);
+  bool godMode = atomic_load(&pg_god_mode_enabled);
+  bool restoreGod = atomic_exchange(&pg_god_mode_restore, false);
+
+  if (!clearReq && !neverWanted && !restoreWanted && !godMode && !restoreGod) return;
+
+  uint64_t previous = pg_enter_script(instance, true);
+  uint32_t playerId = mg_call_u32(instance, "mp:PlayerId", NULL, 0);
+  uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
+
+  if (clearReq || (neverWanted && (lite_tick % 10) == 0)) {
+    if (neverWanted) {
+      MugoatValue maxArgs[1] = { mg_u32(0) };
+      mg_call_void(instance, "mp:SetMaxWantedLevel", maxArgs, 1);
+    }
+    MugoatValue cwArgs[1] = { mg_u32(playerId) };
+    mg_call_void(instance, "mp:ClearPlayerWantedLevel", cwArgs, 1);
+    MugoatValue swArgs[3] = { mg_u32(playerId), mg_u32(0), mg_u32(0) };
+    mg_call_void(instance, "mp:SetPlayerWantedLevel", swArgs, 3);
+    MugoatValue swnArgs[2] = { mg_u32(playerId), mg_u32(0) };
+    mg_call_void(instance, "mp:SetPlayerWantedLevelNow", swnArgs, 2);
+  } else if (restoreWanted) {
+    MugoatValue maxArgs[1] = { mg_u32(5) };
+    mg_call_void(instance, "mp:SetMaxWantedLevel", maxArgs, 1);
+  }
+
+  if (godMode && (lite_tick % 10) == 0) {
+    if (ped) {
+      MugoatValue invArgs[2] = { mg_u32(ped), mg_u32(1) };
+      mg_call_void(instance, "mp:SetEntityInvincible", invArgs, 2);
+    }
+    MugoatValue pInvArgs[2] = { mg_u32(playerId), mg_u32(1) };
+    mg_call_void(instance, "mp:SetPlayerInvincible", pInvArgs, 2);
+    mg_call_void(instance, "mp:SetPlayerInvincible2", pInvArgs, 2);
+  } else if (restoreGod) {
+    if (ped) {
+      MugoatValue invArgs[2] = { mg_u32(ped), mg_u32(0) };
+      mg_call_void(instance, "mp:SetEntityInvincible", invArgs, 2);
+    }
+    MugoatValue pInvArgs[2] = { mg_u32(playerId), mg_u32(0) };
+    mg_call_void(instance, "mp:SetPlayerInvincible", pInvArgs, 2);
+    mg_call_void(instance, "mp:SetPlayerInvincible2", pInvArgs, 2);
+  }
+
+  pg_test_leave_script(instance, previous);
+}
+
 void pg_virtual_pad_apply(w2c_game *instance, uint64_t pad) {
   if (pad == 12840656) {
     pg_next_aircraft_weapon(instance);
@@ -2414,6 +2525,7 @@ void pg_virtual_pad_apply(w2c_game *instance, uint64_t pad) {
     pg_keep_on_test_map(instance);
     pg_process_vehicle_spawn(instance);
     pg_process_player_skin(instance);
+    pg_process_lite_cheats(instance);
     pg_process_map_ops(instance);
     pg_process_vehicle_exit(instance);
     pg_process_force_skip_scene(instance);

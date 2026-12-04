@@ -93,7 +93,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return 2
         case .mode: return 1
-        case .graphics: return settings.tier.allowed.count + 10
+        case .graphics: return settings.tier.allowed.count + 11
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
@@ -302,12 +302,18 @@ final class SettingsViewController: UITableViewController {
                     })
                     button.sizeToFit()
                     cell.accessoryView = button
-                } else {
+                } else if row == 9 {
                     content.text = L10n.text("Hiển thị FPS (Show FPS)")
                     content.secondaryText = L10n.text("Bật hoặc tắt bộ đếm FPS góc trên bên trái khi đang chơi")
                     cell.accessoryView = toggle(settings.showFPS, label: L10n.text("Hiển thị FPS")) { [weak self] in
                         self?.settings.showFPS = $0
                         self?.showFPSChanged?()
+                    }
+                } else {
+                    content.text = L10n.text("Vị trí Minimap ở góc trên")
+                    content.secondaryText = L10n.text("Bật: Trên-trái · Tắt: Dưới-trái (khởi động lại game để áp dụng)")
+                    cell.accessoryView = toggle(settings.minimapTop, label: L10n.text("Minimap ở góc trên")) { [weak self] in
+                        self?.settings.minimapTop = $0
                     }
                 }
             }

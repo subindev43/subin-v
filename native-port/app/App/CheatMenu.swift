@@ -105,6 +105,8 @@ struct CheatMenuView: View {
     @State private var toastMessage: String?
     @State private var modVehicles: [String] = []
     @State private var modPeds: [String] = []
+    @State private var neverWanted = PGGetNeverWanted()
+    @State private var godMode = PGGetGodMode()
     let onApply: (String, CheatInputMode) -> Void
     var onSpawnVehicle: ((String) -> Void)? = nil
     var onSetPlayerSkin: ((String) -> Void)? = nil
@@ -177,6 +179,8 @@ struct CheatMenuView: View {
             let cat = ModRuntime.catalog(ModManagerViewController.modsDirectory, validateResources: false)
             modVehicles = cat.vehicleModels
             modPeds = cat.pedModels
+            neverWanted = PGGetNeverWanted()
+            godMode = PGGetGodMode()
         }
         .overlay(alignment: .bottom) {
             if let msg = toastMessage {
@@ -479,6 +483,75 @@ struct CheatMenuView: View {
                         .padding(.vertical, 8)
                         .background(NeonPalette.card)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.amber.opacity(0.45), lineWidth: 1))
+                        .cornerRadius(10)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        PGClearWantedLevel()
+                        withAnimation { toastMessage = "Đã xóa sạch sao truy nã!" }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                            withAnimation { if toastMessage?.contains("sao") == true { toastMessage = nil } }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "star.slash.fill")
+                                .foregroundColor(NeonPalette.cyan)
+                            Text("Xóa sao")
+                                .font(.caption2.bold())
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.cyan.opacity(0.45), lineWidth: 1))
+                        .cornerRadius(10)
+                    }
+
+                    Button {
+                        neverWanted.toggle()
+                        PGSetNeverWanted(neverWanted)
+                        withAnimation { toastMessage = neverWanted ? "Bật: Không bao giờ phạm tội!" : "Đã tắt Không bao giờ phạm tội" }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                            withAnimation { if toastMessage?.contains("phạm tội") == true { toastMessage = nil } }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: neverWanted ? "shield.checkered" : "shield")
+                                .foregroundColor(neverWanted ? NeonPalette.emerald : .white.opacity(0.7))
+                            Text(neverWanted ? "Không phạm tội: BẬT" : "Không phạm tội")
+                                .font(.caption2.bold())
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(neverWanted ? NeonPalette.emerald.opacity(0.22) : NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke((neverWanted ? NeonPalette.emerald : NeonPalette.purple).opacity(0.55), lineWidth: 1))
+                        .cornerRadius(10)
+                    }
+
+                    Button {
+                        godMode.toggle()
+                        PGSetGodMode(godMode)
+                        withAnimation { toastMessage = godMode ? "Bật: Bất tử lâu (God Mode)!" : "Đã tắt Bất tử lâu" }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                            withAnimation { if toastMessage?.contains("Bất tử") == true { toastMessage = nil } }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: godMode ? "bolt.shield.fill" : "heart.fill")
+                                .foregroundColor(godMode ? NeonPalette.amber : .white.opacity(0.7))
+                            Text(godMode ? "Bất tử lâu: BẬT" : "Bất tử lâu")
+                                .font(.caption2.bold())
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(godMode ? NeonPalette.amber.opacity(0.22) : NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke((godMode ? NeonPalette.amber : NeonPalette.purple).opacity(0.55), lineWidth: 1))
                         .cornerRadius(10)
                     }
                 }

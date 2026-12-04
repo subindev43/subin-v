@@ -121,6 +121,11 @@ bool PGSpawnVehicle(const char *modelName);
 int PGSpawnVehicleStatus(void);
 bool PGSetPlayerSkin(const char *modelName);
 int PGSetPlayerSkinStatus(void);
+void PGClearWantedLevel(void);
+void PGSetNeverWanted(bool enabled);
+bool PGGetNeverWanted(void);
+void PGSetGodMode(bool enabled);
+bool PGGetGodMode(void);
 void PGEmergencyExitVehicle(int mode);
 void PGForceSkipScene(void);
 

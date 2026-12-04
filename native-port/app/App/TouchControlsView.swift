@@ -496,7 +496,7 @@ final class TouchControlsView: UIView {
         // screens), or a warning screen. Held for a moment so brief control locks don't flicker.
         let wanted = status & 16 == 0 && ((status & 1 != 0 && status & 4 == 0) || status & 8 != 0)
         if wanted { if promptSince == nil { promptSince = now } } else { promptSince = nil }
-        let show = wanted && now - (promptSince ?? now) > 0.6
+        let show = wanted && now - (promptSince ?? now) > 0.25
         if show != promptActive {
             promptActive = show
             reset(publish: false)
@@ -746,8 +746,9 @@ final class TouchControlsView: UIView {
                 }
             } else if phoneDock {
                 if !has(isLook) { roles[id] = .look; lookStick.begin(at: point) }
-            } else if !promptActive, point.x < safe.minX + safe.width * 0.24, point.y > safe.minY + safe.height * 0.70 {
-                // Bottom-left minimap: short tap opens the Pause Map; dragging starts moving/steering cleanly.
+            } else if !promptActive, point.x < safe.minX + safe.width * 0.24,
+                      (GameSettings.shared.minimapTop ? (point.y < safe.minY + safe.height * 0.30) : (point.y > safe.minY + safe.height * 0.70)) {
+                // Minimap corner: short tap opens the Pause Map; dragging starts moving/steering cleanly.
                 roles[id] = .minimapTap(start: point, since: CACurrentMediaTime())
             } else if context.flying, leftZone {
                 if !has(isStick) { roles[id] = .moveStick; moveStick.begin(at: point) }
@@ -842,12 +843,28 @@ final class TouchControlsView: UIView {
             MugoatTriggerAmmuBuy()
         case up, down, left, right, accept, back, menuApply:
             lastDockInput = now
-            if button === menuApply, context == .menu {
+            if button === menuApply, (context == .menu || promptActive) {
                 pulse(.x, for: 0.14)
                 if PGLastInputDevice() == -4 {
-                    PGSetKey(0x20, true) // VK_SPACE fallback when pause menu is in mouse/keyboard focus
+                    PGSetKey(0x20, true) // VK_SPACE fallback when pause/shop menu is in mouse/keyboard focus
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { PGSetKey(0x20, false) }
                 }
+            } else if button === accept, (promptActive || context == .menu || phoneDock) {
+                pulse(.a, for: 0.14)
+                if PGLastInputDevice() == -4 {
+                    PGSetKey(0x0D, true) // VK_RETURN fallback for Barber / Shop / Menu Accept
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { PGSetKey(0x0D, false) }
+                }
+            } else if button === back, (promptActive || context == .menu || phoneDock) {
+                pulse(.b, for: 0.14)
+                if PGLastInputDevice() == -4 {
+                    PGSetKey(0x08, true) // VK_BACK fallback
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { PGSetKey(0x08, false) }
+                }
+            } else if PGLastInputDevice() == -4, (promptActive || context == .menu || phoneDock) {
+                let vk: UInt32 = button === up ? 0x26 : button === down ? 0x28 : button === left ? 0x25 : 0x27
+                PGSetKey(vk, true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { PGSetKey(vk, false) }
             }
         default:
             break

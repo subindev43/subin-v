@@ -195,6 +195,10 @@ final class GameSettings {
         get { defaults.object(forKey: "showFPS") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "showFPS") }
     }
+    var minimapTop: Bool {
+        get { defaults.object(forKey: "minimapTop") as? Bool ?? false }
+        set { defaults.set(newValue, forKey: "minimapTop") }
+    }
     /// Output upscaler mode (Sharpen on by default for crisp 720p/540p without extra VRAM).
     var upscaler: UpscalerMode {
         get {

@@ -174,9 +174,20 @@ struct ModPack {
         // spawner made most "Xe Mod" rows fail while NPCs drove the real model.
         self.vehicleModels = models.sorted()
         var pedSet = Set<String>()
+        let extractPedNames: (ModXML?) -> [String] = { meta in
+            guard let meta else { return [] }
+            var out: [String] = []
+            for (k, vals) in meta.values {
+                let lk = k.lowercased()
+                if lk == "modelname" || lk == "name" {
+                    out.append(contentsOf: vals)
+                }
+            }
+            return out
+        }
         for entry in archive.entries where entry.path.hasSuffix("peds.meta") {
             let meta = try? ModXML.read(archive.metadata(entry))
-            for model in (meta?.values["ModelName"] ?? []) + (meta?.values["Name"] ?? []) {
+            for model in extractPedNames(meta) {
                 let model = model.lowercased()
                 if Self.validName(model) {
                     pedSet.insert(model)
@@ -189,13 +200,29 @@ struct ModPack {
                 guard let sub = try? archive.nested(rpf) else { continue }
                 for entry in sub.entries where entry.path.hasSuffix("peds.meta") {
                     let meta = try? ModXML.read(sub.metadata(entry))
-                    for model in (meta?.values["ModelName"] ?? []) + (meta?.values["Name"] ?? []) {
+                    for model in extractPedNames(meta) {
                         let model = model.lowercased()
                         if Self.validName(model) {
                             pedSet.insert(model)
                             models.insert(model)
                         }
                     }
+                }
+            }
+        }
+        // Fallback: if peds.meta is absent/encrypted, infer ped model names from ped*.rpf (.ymt / .yft / .ydd).
+        if pedSet.isEmpty {
+            let componentPrefixes = ["head_", "uppr_", "lowr_", "hand_", "feet_", "accs_", "teef_", "jbib_", "hair_", "berd_", "decl_", "task_", "suit_", "p_head_", "p_eyes_", "p_ears_"]
+            for rpf in archive.entries where rpf.path.hasSuffix(".rpf") && rpf.path.lowercased().contains("ped") {
+                guard let sub = try? archive.nested(rpf) else { continue }
+                for res in sub.entries {
+                    let lower = res.path.lowercased()
+                    guard lower.hasSuffix(".ymt") || lower.hasSuffix(".yft") || lower.hasSuffix(".ydd") else { continue }
+                    let base = (lower as NSString).lastPathComponent.components(separatedBy: ".").first ?? ""
+                    guard !base.isEmpty, Self.validName(base), !base.hasSuffix("_hi"), !base.hasSuffix("_p"),
+                          !componentPrefixes.contains(where: { base.hasPrefix($0) }) else { continue }
+                    pedSet.insert(base)
+                    models.insert(base)
                 }
             }
         }
