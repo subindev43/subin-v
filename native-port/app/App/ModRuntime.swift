@@ -428,10 +428,6 @@ enum ModRuntime {
                 }
             }
         }
-        let packURLs = Set(result.packs.map { $0.url.standardizedFileURL })
-        let loosePeds = scanLoosePedSets(in: directory, excluding: packURLs, validateResources: validateResources)
-        result.loosePedModels = loosePeds.sets.map(\.name)
-        result.problems.append(contentsOf: loosePeds.warnings)
         return result
     }
 
