@@ -13,6 +13,7 @@ DerivedData/
 *.wasm
 *.cwasm
 *.rpf
+!native-port/app/Resources/LiteBeta/scaleform_minimap.rpf
 /data/
 /b/
 /game/
