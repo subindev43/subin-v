@@ -160,6 +160,8 @@ void PGMapUnloadAll(void);
 void PGMapTeleportTo(float x, float y, float z);
 void PGMapSetTeleportOnFinish(float x, float y, float z);
 void PGSetClockTime(int32_t hour, int32_t minute);
+void PGAddStoryCash(int32_t amount);
+void PGTeleportToWaypoint(void);
 bool PGMapSpawnEditorItem(const PGMapEntitySpec *item, bool inFrontOfPlayer, float forwardDist);
 bool PGMapEditLastEntity(float dx, float dy, float dz, float drx, float dry, float drz, int32_t frozenState, bool placeOnGround, bool deleteEntity);
 PGMapStatus PGMapGetStatus(void);

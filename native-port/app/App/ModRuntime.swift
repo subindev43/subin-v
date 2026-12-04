@@ -172,8 +172,7 @@ enum ModRuntime {
         ("common/data/timecycle/w_smog.xml", "w_smog", "xml"),
         ("common/data/timecycle/w_snow.xml", "w_snow", "xml"),
         ("common/data/timecycle/w_snowlight.xml", "w_snowlight", "xml"),
-        ("common/data/timecycle/w_thunder.xml", "w_thunder", "xml"),
-        ("common/data/ui/frontend.xml", "frontend", "xml")
+        ("common/data/timecycle/w_thunder.xml", "w_thunder", "xml")
     ]
 
     private static func bundledLiteBetaOverrides(excluding existingLower: Set<String>) -> [(targetPath: String, fileURL: URL)] {

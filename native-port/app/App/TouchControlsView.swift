@@ -747,14 +747,14 @@ final class TouchControlsView: UIView {
                 }
             } else if phoneDock {
                 if !has(isLook) { roles[id] = .look; lookStick.begin(at: point) }
-            } else if !promptActive, point.x < safe.minX + safe.width * 0.24, point.y < safe.minY + safe.height * 0.28 {
-                // Top-left minimap: short tap opens the Pause Map; dragging starts moving/steering cleanly.
+            } else if !promptActive, point.x < safe.minX + safe.width * 0.24, point.y > safe.minY + safe.height * 0.70 {
+                // Bottom-left minimap: short tap opens the Pause Map; dragging starts moving/steering cleanly.
                 roles[id] = .minimapTap(start: point, since: CACurrentMediaTime())
             } else if context.flying, leftZone {
                 if !has(isStick) { roles[id] = .moveStick; moveStick.begin(at: point) }
             } else if leftZone, context.driving, GameSettings.shared.steeringButtons {
                 // Steering buttons replace the steering stick; the rest of the left side does nothing.
-            } else if leftZone, point.y > safe.minY + safe.height * 0.28, !has(isStick) {
+            } else if leftZone, point.y > safe.minY + safe.height * 0.2, !has(isStick) {
                 roles[id] = context.driving ? .steer : .moveStick
                 moveStick.begin(at: point)
             } else if !has(isLook) {

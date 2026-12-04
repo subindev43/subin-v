@@ -1341,6 +1341,8 @@ static bool pg_map_tp_req = false;
 static float pg_map_tp_x = 0, pg_map_tp_y = 0, pg_map_tp_z = 0;
 static bool pg_clock_req = false;
 static int32_t pg_clock_h = 12, pg_clock_m = 0;
+static int32_t pg_cash_add_req = 0;
+static bool pg_wp_tp_req = false;
 static bool pg_map_auto_tp_on_done = false;
 static float pg_map_done_x = 0, pg_map_done_y = 0, pg_map_done_z = 0;
 static bool pg_map_loading_faded = false;
@@ -1542,6 +1544,19 @@ void PGSetClockTime(int32_t hour, int32_t minute) {
   pthread_mutex_unlock(&pg_map_lock);
 }
 
+void PGAddStoryCash(int32_t amount) {
+  if (amount <= 0) return;
+  pthread_mutex_lock(&pg_map_lock);
+  pg_cash_add_req += amount;
+  pthread_mutex_unlock(&pg_map_lock);
+}
+
+void PGTeleportToWaypoint(void) {
+  pthread_mutex_lock(&pg_map_lock);
+  pg_wp_tp_req = true;
+  pthread_mutex_unlock(&pg_map_lock);
+}
+
 static void pg_map_teleport_player(w2c_game *instance, float x, float y, float z) {
   uint32_t ped = mg_call_u32(instance, "mp:PlayerPedId", NULL, 0);
   if (!ped || !pg_map_scratch) return;
@@ -1645,6 +1660,52 @@ static void pg_process_map_ops(w2c_game *instance) {
     MugoatValue cArgs[3] = { mg_u32((uint32_t)pg_clock_h), mg_u32((uint32_t)pg_clock_m), mg_u32(0) };
     mg_call_void(instance, "mp:SetClockTime", cArgs, 3);
     pg_clock_req = false;
+  }
+
+  if (pg_cash_add_req > 0 && pg_map_scratch) {
+    static const char *cashStats[3] = { "SP0_TOTAL_CASH", "SP1_TOTAL_CASH", "SP2_TOTAL_CASH" };
+    int32_t addAmt = pg_cash_add_req;
+    pg_cash_add_req = 0;
+    for (int i = 0; i < 3; i++) {
+      uint32_t statHash = pg_joaat(cashStats[i]);
+      int32_t *curPtr = pg_pointer(&env, pg_map_scratch + 64, 4);
+      *curPtr = 0;
+      MugoatValue gArgs[3] = { mg_u32(statHash), mg_u64(pg_map_scratch + 64), mg_u32((uint32_t)-1) };
+      mg_call_u32(instance, "mp:StatGetInt", gArgs, 3);
+      int64_t nextVal = (int64_t)(*curPtr) + (int64_t)addAmt;
+      if (nextVal > 2000000000LL) nextVal = 2000000000LL;
+      MugoatValue sArgs[3] = { mg_u32(statHash), mg_u32((uint32_t)(int32_t)nextVal), mg_u32(1) };
+      mg_call_u32(instance, "mp:StatSetInt", sArgs, 3);
+    }
+    pg_log("LiteCheat: Added story cash to SP0/SP1/SP2");
+  }
+
+  if (pg_wp_tp_req && pg_map_scratch) {
+    pg_wp_tp_req = false;
+    MugoatValue bArg[1] = { mg_u32(8) };
+    uint32_t blip = mg_call_u32(instance, "mp:GetFirstBlipInfoId", bArg, 1);
+    MugoatValue exArg[1] = { mg_u32(blip) };
+    if (blip && mg_call_u32(instance, "mp:DoesBlipExist", exArg, 1)) {
+      MugoatValue cArgs[2] = { mg_u64(pg_map_scratch), mg_u32(blip) };
+      mg_call_void(instance, "mp:GetBlipInfoIdCoord", cArgs, 2);
+      float *coords = pg_pointer(&env, pg_map_scratch, 24);
+      float wx = coords[0], wy = coords[2], wz = coords[4];
+      float targetZ = wz > 1.0f ? wz : 80.0f;
+      static const float heights[6] = { 800.0f, 600.0f, 400.0f, 200.0f, 100.0f, 50.0f };
+      for (int h = 0; h < 6; h++) {
+        float *gz = pg_pointer(&env, pg_map_scratch + 64, 4);
+        *gz = 0.0f;
+        MugoatValue gzArgs[5] = { mg_f32(wx), mg_f32(wy), mg_f32(heights[h]), mg_u64(pg_map_scratch + 64), mg_u32(0) };
+        if (mg_call_u32(instance, "mp:GetGroundZFor3dCoord", gzArgs, 5)) {
+          targetZ = *gz;
+          break;
+        }
+      }
+      pg_map_teleport_player(instance, wx, wy, targetZ);
+      pg_log("LiteCheat: Teleported to Waypoint");
+    } else {
+      pg_log("LiteCheat: No active Waypoint blip found");
+    }
   }
 
   if (pg_map_tp_req) {

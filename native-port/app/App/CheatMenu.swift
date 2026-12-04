@@ -429,10 +429,83 @@ struct CheatMenuView: View {
                     Spacer()
                 }
 
+                // Hack Tiền & Tele tới điểm đánh dấu (Waypoint)
+                HStack(spacing: 8) {
+                    Button {
+                        PGAddStoryCash(10_000_000)
+                        withAnimation { toastMessage = "Đã cộng +10.000.000$ cho 3 nhân vật!" }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            withAnimation { if toastMessage?.contains("10.000.000$") == true { toastMessage = nil } }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "dollarsign.circle.fill")
+                                .foregroundColor(NeonPalette.emerald)
+                            Text("Hack +10.000.000$")
+                                .font(.caption.bold())
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.emerald.opacity(0.45), lineWidth: 1))
+                        .cornerRadius(10)
+                    }
+
+                    Button {
+                        PGTeleportToWaypoint()
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "mappin.and.ellipse")
+                                .foregroundColor(NeonPalette.amber)
+                            Text("Tele tới Waypoint")
+                                .font(.caption.bold())
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(NeonPalette.card)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(NeonPalette.amber.opacity(0.45), lineWidth: 1))
+                        .cornerRadius(10)
+                    }
+                }
+
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         ForEach(filteredCheats) { item in
                             cheatCard(item)
+                        }
+                    }
+                    .padding(.bottom, 10)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("📍 DỊCH CHUYỂN VỊ TRÍ TRÊN BẢN ĐỒ")
+                            .font(.caption2.bold())
+                            .foregroundColor(NeonPalette.cyan)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach([
+                                ("Nhà Franklin", Float(-14.3), Float(-1441.2), Float(31.1)),
+                                ("Sân bay LSIA", Float(-1037.7), Float(-2737.6), Float(20.2)),
+                                ("Đỉnh Chiliad", Float(501.8), Float(5604.9), Float(797.9)),
+                                ("Bãi biển", Float(-1384.0), Float(-1440.0), Float(4.0)),
+                                ("Căn cứ Quân sự", Float(-2047.4), Float(3132.1), Float(32.8)),
+                                ("Tháp Maze Bank", Float(-75.0), Float(-818.8), Float(326.2))
+                            ], id: \.0) { loc in
+                                Button {
+                                    PGMapTeleportTo(loc.1, loc.2, loc.3)
+                                    dismiss()
+                                } label: {
+                                    Text(loc.0)
+                                        .font(.caption2.bold())
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(NeonPalette.card)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(NeonPalette.stroke, lineWidth: 1))
+                                        .cornerRadius(8)
+                                }
+                            }
                         }
                     }
                     .padding(.bottom, 10)
