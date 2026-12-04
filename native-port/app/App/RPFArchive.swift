@@ -1,4 +1,5 @@
 import Foundation
+import Compression
 #if canImport(FoundationXML)
 import FoundationXML
 #endif
@@ -247,5 +248,172 @@ struct ModPack {
         }
         guard !models.isEmpty || hasNonModelAssets || !archive.entries.isEmpty else { throw ModError("DLC chưa có dữ liệu mod hợp lệ.") }
         self.models = models.sorted()
+    }
+}
+
+/// Builds an unencrypted RPF7 ('OPEN' / 0x4e45504f) archive from flat or nested directory trees.
+enum RPF7Writer {
+    struct FileInput {
+        let path: String // e.g. "peds.rpf", "common/data/peds.meta", "bianca_ada.ydd"
+        let data: Data
+    }
+
+    private final class DirNode {
+        let name: String
+        var dirs: [String: DirNode] = [:]
+        var files: [(name: String, data: Data)] = []
+        var tocIndex: Int = 0
+        var nameOffset: Int = 0
+        init(name: String) { self.name = name }
+    }
+
+    static func rawDeflate(_ data: Data) -> Data? {
+        guard !data.isEmpty else { return Data() }
+        let cap = max(data.count + 65536, 4096)
+        var out = Data(count: cap)
+        let written: Int = out.withUnsafeMutableBytes { dstBuf in
+            data.withUnsafeBytes { srcBuf in
+                guard let dst = dstBuf.bindMemory(to: UInt8.self).baseAddress,
+                      let src = srcBuf.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return compression_encode_buffer(dst, cap, src, data.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard written > 0 else { return nil }
+        out.count = written
+        return out
+    }
+
+    static func build(files: [FileInput]) throws -> Data {
+        let root = DirNode(name: "")
+        for f in files {
+            let parts = f.path.split(separator: "/").map { String($0).lowercased() }
+            guard let fileName = parts.last, !fileName.isEmpty else { continue }
+            var cur = root
+            for dirPart in parts.dropLast() {
+                if let existing = cur.dirs[dirPart] {
+                    cur = existing
+                } else {
+                    let node = DirNode(name: dirPart)
+                    cur.dirs[dirPart] = node
+                    cur = node
+                }
+            }
+            cur.files.append((fileName, f.data))
+        }
+
+        // Breadth-first flatten so each directory's children are contiguous in the TOC.
+        enum FlatEntry {
+            case dir(DirNode, startChild: Int, childCount: Int)
+            case file(name: String, data: Data, nameOffset: Int)
+        }
+
+        var flat: [FlatEntry] = []
+        var names = Data([0])
+
+        func addName(_ s: String) -> Int {
+            let off = names.count
+            names.append(contentsOf: s.utf8)
+            names.append(0)
+            return off
+        }
+
+        var queue: [DirNode] = [root]
+        root.tocIndex = 0
+        flat.append(.dir(root, startChild: 0, childCount: 0))
+
+        var qIdx = 0
+        while qIdx < queue.count {
+            let dir = queue[qIdx]
+            qIdx += 1
+            let subDirs = dir.dirs.values.sorted { $0.name < $1.name }
+            let subFiles = dir.files.sorted { $0.name < $1.name }
+            let startChild = flat.count
+            let childCount = subDirs.count + subFiles.count
+            flat[dir.tocIndex] = .dir(dir, startChild: startChild, childCount: childCount)
+
+            for d in subDirs {
+                d.nameOffset = addName(d.name)
+                d.tocIndex = flat.count
+                flat.append(.dir(d, startChild: 0, childCount: 0))
+                queue.append(d)
+            }
+            for f in subFiles {
+                let no = addName(f.name)
+                flat.append(.file(name: f.name, data: f.data, nameOffset: no))
+            }
+        }
+
+        while names.count % 16 != 0 { names.append(0) }
+
+        let entryCount = flat.count
+        let headerSize = 16 + entryCount * 16 + names.count
+        let dataStart = (headerSize + 511) & ~511
+
+        var toc = Data()
+        toc.reserveCapacity(entryCount * 16)
+        var body = Data(count: dataStart - headerSize)
+        var curOffset = dataStart
+
+        func appendU32(_ buf: inout Data, _ v: UInt32) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { buf.append(contentsOf: $0) }
+        }
+
+        for entry in flat {
+            switch entry {
+            case let .dir(node, startChild, childCount):
+                appendU32(&toc, UInt32(node.nameOffset))
+                appendU32(&toc, 0x7fffff00)
+                appendU32(&toc, UInt32(startChild))
+                appendU32(&toc, UInt32(childCount))
+            case let .file(name, raw, nameOffset):
+                let isRSC7 = raw.count >= 16 &&
+                    raw[0] == 0x52 && raw[1] == 0x53 && raw[2] == 0x43 && raw[3] == 0x37
+                let blockOff = curOffset / 512
+                if isRSC7 {
+                    let sysFlags = raw.subdata(in: 8..<12).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian }
+                    let gfxFlags = raw.subdata(in: 12..<16).withUnsafeBytes { $0.load(as: UInt32.self).littleEndian }
+                    let payload = raw.subdata(in: 16..<raw.count)
+                    guard let comp = rawDeflate(payload), comp.count < 0xffffff else {
+                        throw ModError("Không thể nén tài nguyên RPF: \(name)")
+                    }
+                    let packed = UInt64(nameOffset & 0xffff) |
+                        (UInt64(comp.count & 0xffffff) << 16) |
+                        (UInt64(blockOff & 0x7fffff) << 40) |
+                        (UInt64(1) << 63)
+                    appendU32(&toc, UInt32(packed & 0xffffffff))
+                    appendU32(&toc, UInt32(packed >> 32))
+                    appendU32(&toc, sysFlags)
+                    appendU32(&toc, gfxFlags)
+                    body.append(comp)
+                    let pad = (512 - (comp.count % 512)) % 512
+                    if pad > 0 { body.append(Data(count: pad)) }
+                    curOffset += comp.count + pad
+                } else {
+                    // Store binary entries uncompressed (size = 0) for instant zero-CPU reads.
+                    let packed = UInt64(nameOffset & 0xffff) |
+                        (UInt64(blockOff & 0xffffff) << 40)
+                    appendU32(&toc, UInt32(packed & 0xffffffff))
+                    appendU32(&toc, UInt32(packed >> 32))
+                    appendU32(&toc, UInt32(raw.count))
+                    appendU32(&toc, 0)
+                    body.append(raw)
+                    let pad = (512 - (raw.count % 512)) % 512
+                    if pad > 0 { body.append(Data(count: pad)) }
+                    curOffset += raw.count + pad
+                }
+            }
+        }
+
+        var result = Data()
+        result.reserveCapacity(headerSize + body.count)
+        appendU32(&result, 0x52504637) // RPF7
+        appendU32(&result, UInt32(entryCount))
+        appendU32(&result, UInt32(names.count))
+        appendU32(&result, 0x4e45504f) // OPEN
+        result.append(toc)
+        result.append(names)
+        result.append(body)
+        return result
     }
 }
