@@ -426,7 +426,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         if ProcessInfo.processInfo.arguments.contains("--touch-controls-preview") {
             diagnosticsOverlay?.isHidden = true
             touchControlsAvailable = true
-            fpsLabel.isHidden = false
+            fpsLabel.isHidden = !GameSettings.shared.showFPS
             touchControls.isHidden = false
         }
         NotificationCenter.default.addObserver(self, selector: #selector(preloadChanged), name: .assetPreloadChanged, object: nil)
@@ -522,7 +522,7 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
                 self.home.isHidden = true
             }
             touchControlsAvailable = true
-            fpsLabel.isHidden = false
+            fpsLabel.isHidden = !GameSettings.shared.showFPS
         }
         if line.hasPrefix("Native boot stopped:") || line == "iOS could not reserve the engine memory." || line.hasPrefix("Native trap") {
             bootLoadingOverlay?.isHidden = true
@@ -1465,6 +1465,10 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
             guard let self else { return }
             GraphicsConfiguration.applyUpscaler(GameSettings.shared, screen: self.view.bounds.size)
             self.appendLog("Graphics: upscaler changed to \(GameSettings.shared.upscaler.title)")
+        }
+        controller.showFPSChanged = { [weak self] in
+            guard let self else { return }
+            self.fpsLabel.isHidden = !self.engineStarted || !GameSettings.shared.showFPS
         }
         controller.openCheat = { [weak self] in self?.showCheatMenu() }
         controller.openMods = { [weak controller, weak self] in

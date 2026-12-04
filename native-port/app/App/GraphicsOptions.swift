@@ -122,13 +122,12 @@ enum GraphicsPreset: Int, CaseIterable {
     func resolvedProfile(for tier: DeviceTier, settings: GameSettings = .shared) -> ResolvedGraphicsProfile {
         let isLegacyTier = tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150)
         let tightFreeTier = !isLegacyTier && (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750)
-        let canHighTex = !isLegacyTier && !tightFreeTier && (tier.supportsBCTextures || tier.processAllowanceMB >= 4800)
-
-        let tex = (canHighTex && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let af = (!isLegacyTier && !tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 4 : 0
-        let refl = (!isLegacyTier && !tightFreeTier && rawValue >= GraphicsPreset.quality.rawValue) ? 1 : 0
-        let particle = (!isLegacyTier && self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
-        let fxaa = !isLegacyTier && rawValue >= GraphicsPreset.quality.rawValue
+        let canHighTex = false
+        let tex = 0
+        let af = 0
+        let refl = 0
+        let particle = 0
+        let fxaa = false
 
         let baseGrass = (!isLegacyTier && self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
         let grass = settings.grassQuality == .auto ? baseGrass : settings.grassQuality.rawValue
@@ -261,10 +260,7 @@ struct DeviceTier {
     }
 
     var maximumRenderHeight: Int {
-        switch performanceClass {
-        case .legacy: return 720
-        case .low, .mid, .high: return 1080
-        }
+        return 720
     }
 
     var allowedFrameRates: [Int] {
@@ -298,8 +294,8 @@ struct DeviceTier {
 
     /// Recommend from the device's actual RAM; all presets remain selectable.
     var recommended: GraphicsPreset { .balanced }
-    /// Lite build exposes only 720p (balanced) and 1080p (ultra).
-    var allowed: [GraphicsPreset] { [.balanced, .ultra] }
+    /// Lite build locks resolution to 720p for iPhone 7-11-12 stability.
+    var allowed: [GraphicsPreset] { [.balanced] }
     /// Presets shown with a warning because they may run out of memory or heat up.
     func risky(_ preset: GraphicsPreset) -> Bool { preset.rawValue > recommended.rawValue }
     var summary: String { "\(model) · \(String(format: "%.1f", Double(physicalMemoryMB) / 1024)) GB RAM\(supportsBCTextures ? " · BC textures" : "")" }
@@ -314,7 +310,7 @@ enum GraphicsConfiguration {
     }
     /// Resolutions offered in Settings, besides "Auto" (the detail preset's own).
     static var resolutionChoices: [Int] {
-        return [720, 1080]
+        return [720]
     }
     /// Width/height to render at: the chosen height (or the preset's), shaped like the screen so the
     /// picture is not stretched.

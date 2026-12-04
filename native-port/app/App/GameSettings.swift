@@ -191,6 +191,10 @@ final class GameSettings {
         get { defaults.object(forKey: "autoFPSWhenHot") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "autoFPSWhenHot") }
     }
+    var showFPS: Bool {
+        get { defaults.object(forKey: "showFPS") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "showFPS") }
+    }
     /// Output upscaler mode (Sharpen on by default for crisp 720p/540p without extra VRAM).
     var upscaler: UpscalerMode {
         get {

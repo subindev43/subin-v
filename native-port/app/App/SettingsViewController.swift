@@ -14,6 +14,7 @@ final class SettingsViewController: UITableViewController {
     var targetingChanged: (() -> Void)?
     var frameRateChanged: (() -> Void)?
     var upscalerChanged: (() -> Void)?
+    var showFPSChanged: (() -> Void)?
     var gameModeChanged: (() -> Void)?
     var openCheat: (() -> Void)?
     var openMods: (() -> Void)?
@@ -302,11 +303,12 @@ final class SettingsViewController: UITableViewController {
                     button.sizeToFit()
                     cell.accessoryView = button
                 } else {
-                    let rs = ReShadeSettings.current
-                    content.text = L10n.text("ReShade PC (Bộ lọc màu & .ini)")
-                    content.secondaryText = rs.activeININame.map { "Preset .ini: \($0)" } ?? rs.preset.title
-                    cell.selectionStyle = .default
-                    cell.accessoryType = .disclosureIndicator
+                    content.text = L10n.text("Hiển thị FPS (Show FPS)")
+                    content.secondaryText = L10n.text("Bật hoặc tắt bộ đếm FPS góc trên bên trái khi đang chơi")
+                    cell.accessoryView = toggle(settings.showFPS, label: L10n.text("Hiển thị FPS")) { [weak self] in
+                        self?.settings.showFPS = $0
+                        self?.showFPSChanged?()
+                    }
                 }
             }
         case .controls:
