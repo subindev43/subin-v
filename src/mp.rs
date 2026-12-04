@@ -270,6 +270,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("DoScreenFadeOut", "cam_commands::CommandDoScreenFadeOut(int)"),
     ("StatGetInt", "stats_commands::CommandStatGetInt(unsigned int, int&, int)"),
     ("StatSetInt", "stats_commands::CommandStatSetInt(unsigned int, int, bool)"),
+    ("StatGetInt2", "stats_commands::CommandStatGetInt(int, int&, int)"),
+    ("StatSetInt2", "stats_commands::CommandStatSetInt(int, int, bool)"),
     ("GetFirstBlipInfoId", "hud_commands::CommandGetFirstBlipInfoId(int)"),
     ("GetBlipInfoIdCoord", "hud_commands::CommandGetBlipInfoIdCoord(int)"),
     ("GetGroundZFor3dCoord", "misc_commands::CommandGetGroundZFor3dCoord(float, float, float, float&, bool)"),

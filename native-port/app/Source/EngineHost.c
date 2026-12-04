@@ -1711,7 +1711,7 @@ PGMapStatus PGMapGetStatus(void) {
 static void pg_process_map_ops(w2c_game *instance) {
   if (!atomic_load(&inputBlock)) return;
   pthread_mutex_lock(&pg_map_lock);
-  bool anyWork = pg_map_unload_req || pg_map_tp_req || pg_map_editor_spawn.active || pg_map_edit_req.active || (pg_map_committed && pg_map_cursor < pg_map_queue_count);
+  bool anyWork = pg_map_unload_req || pg_map_tp_req || pg_clock_req || pg_cash_add_req > 0 || pg_wp_tp_req || pg_map_editor_spawn.active || pg_map_edit_req.active || (pg_map_committed && pg_map_cursor < pg_map_queue_count);
   if (!anyWork) {
     pthread_mutex_unlock(&pg_map_lock);
     return;
@@ -1756,11 +1756,15 @@ static void pg_process_map_ops(w2c_game *instance) {
       int32_t *curPtr = pg_pointer(&env, pg_map_scratch + 64, 4);
       *curPtr = 0;
       MugoatValue gArgs[3] = { mg_u32(statHash), mg_u64(pg_map_scratch + 64), mg_u32((uint32_t)-1) };
-      mg_call_u32(instance, "mp:StatGetInt", gArgs, 3);
+      if (!mg_call_u32(instance, "mp:StatGetInt", gArgs, 3)) {
+        mg_call_u32(instance, "mp:StatGetInt2", gArgs, 3);
+      }
       int64_t nextVal = (int64_t)(*curPtr) + (int64_t)addAmt;
       if (nextVal > 2000000000LL) nextVal = 2000000000LL;
       MugoatValue sArgs[3] = { mg_u32(statHash), mg_u32((uint32_t)(int32_t)nextVal), mg_u32(1) };
-      mg_call_u32(instance, "mp:StatSetInt", sArgs, 3);
+      if (!mg_call_u32(instance, "mp:StatSetInt", sArgs, 3)) {
+        mg_call_u32(instance, "mp:StatSetInt2", sArgs, 3);
+      }
     }
     pg_log("LiteCheat: Added story cash to SP0/SP1/SP2");
   }
