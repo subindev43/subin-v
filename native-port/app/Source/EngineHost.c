@@ -135,11 +135,11 @@ static void pg_streaming_tier_params(uint64_t *reserveMB, uint64_t *bandMB) {
     if (sysctlbyname("hw.memsize", &phys, &sz, NULL, 0) == 0) limit = phys >> 20;
   }
   if (limit > 0 && limit <= 2200) {
-    *reserveMB = 152; *bandMB = 72; // 3 GB tier (iPhone SE 2 / XR): tight margin so world finishes under ~2 GB Jetsam
+    *reserveMB = 96; *bandMB = 48; // 3 GB tier (iPhone SE 2 / XR): tight margin so world finishes under ~2 GB Jetsam
   } else if (limit > 0 && limit <= 2750) {
-    *reserveMB = 160; *bandMB = 80; // 4 GB sideload / Free-cert tier (~2.25-2.75 GB limit): prevent mid-city map LOD evictions
+    *reserveMB = 96; *bandMB = 48; // 4 GB sideload / Free-cert tier (~2.25-2.75 GB limit): prevent mid-city road/LOD evictions
   } else if (limit > 0 && limit <= 3400) {
-    *reserveMB = 208; *bandMB = 128; // 4 GB expanded / 6 GB Free-cert tier (~2.8-3.4 GB limit)
+    *reserveMB = 128; *bandMB = 64; // 4 GB expanded / 6 GB Free-cert tier (~2.8-3.4 GB limit)
   } else if (limit > 0 && limit <= 4600) {
     *reserveMB = 320; *bandMB = 160; // 6 GB / 4096 MB-limit tier: prevent mid-drive Jetsam spikes
   } else {
@@ -238,8 +238,8 @@ u64 pg_video_memory(u64 reported){
      if(mb<160)mb=160;
      if(mb>192)mb=192;
     }else if(effectiveLimit<=2750){
-     if(mb<256)mb=256;
-     if(mb>288)mb=288;
+     if(mb<224)mb=224;
+     if(mb>256)mb=256;
     }else if(effectiveLimit<=3400){
      if(mb<320)mb=320;
      if(mb>384)mb=384;
