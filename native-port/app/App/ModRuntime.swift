@@ -53,7 +53,13 @@ enum ModRuntime {
         let files: [(archiveName: String, url: URL)]
     }
 
+    private static let loosePedPackagingEnabled = false
+
     private static func scanLoosePedSets(in directory: URL, excluding packURLs: Set<URL>, validateResources: Bool) -> (sets: [LoosePedSet], warnings: [String]) {
+        // Generated loose-ped RPFs can contain resource YTD compression variants that
+        // the game's HDD streamer rejects even when the RSC7 version is Legacy. Keep
+        // this path disabled until the source resource is repacked losslessly.
+        guard loosePedPackagingEnabled else { return ([], []) }
         let pedExts: Set<String> = ["ydd", "yft", "ymt", "ytd"]
         var grouped: [String: (hasProps: Bool, exts: Set<String>, files: [String: URL])] = [:]
         for entry in ModFiles.scan(directory) where entry.isEnabled {
@@ -74,26 +80,27 @@ enum ModRuntime {
         var sets: [LoosePedSet] = []
         var warnings: [String] = []
         for (stem, g) in grouped.sorted(by: { $0.key < $1.key }) {
-            // A loose ped skin needs .ydd + (.ytd or .ymt or .yft) so we don't misclassify standalone vehicle .yft/.ytd.
             guard g.exts.contains("ydd"), g.exts.contains("ytd") || g.exts.contains("ymt") || g.exts.contains("yft") else { continue }
-            if validateResources {
-                var legacyValid = true
-                for (name, url) in g.files {
-                    guard let fh = try? FileHandle(forReadingFrom: url) else { continue }
-                    let hdr = fh.readData(ofLength: 8)
-                    try? fh.close()
-                    guard hdr.count == 8, hdr[0] == 0x52, hdr[1] == 0x53, hdr[2] == 0x43, hdr[3] == 0x37 else { continue }
-                    let ver = Int(hdr[4]) | (Int(hdr[5]) << 8)
-                    let ext = (name as NSString).pathExtension.lowercased()
-                    let expected = ext == "ydd" ? 165 : ext == "yft" ? 162 : ext == "ytd" ? 13 : 2
-                    if ver != expected {
-                        warnings.append("\(name): dùng tài nguyên Enhanced (v\(ver)), hãy dùng bản Legacy.")
-                        legacyValid = false
-                        break
-                    }
+            // A loose ped is packaged only when every streamed model resource is a valid Legacy RSC7.
+            // Non-RSC7 files are not safe to place in the generated resource RPF and can crash the HDD streamer.
+            var legacyValid = true
+            for (name, url) in g.files {
+                guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count >= 16,
+                      data[0] == 0x52, data[1] == 0x53, data[2] == 0x43, data[3] == 0x37 else {
+                    warnings.append("\(name): thiếu header RSC7, đã bỏ qua addon ped để tránh crash.")
+                    legacyValid = false
+                    break
                 }
-                if !legacyValid { continue }
+                let ver = Int(data[4]) | (Int(data[5]) << 8)
+                let ext = (name as NSString).pathExtension.lowercased()
+                let expected = ext == "ydd" ? 165 : ext == "yft" ? 162 : ext == "ytd" ? 13 : 2
+                if ver != expected {
+                    warnings.append("\(name): dùng tài nguyên không tương thích (v\(ver), cần Legacy v\(expected)); đã bỏ qua addon ped.")
+                    legacyValid = false
+                    break
+                }
             }
+            guard legacyValid else { continue }
             let fileList = g.files.sorted(by: { $0.key < $1.key }).map { (archiveName: $0.key, url: $0.value) }
             sets.append(LoosePedSet(name: stem, hasProps: g.hasProps, files: fileList))
         }
