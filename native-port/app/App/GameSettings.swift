@@ -181,9 +181,9 @@ final class GameSettings {
             if let cap = defaults.object(forKey: "frameRateCap") as? Int,
                tier.allowedFrameRates.contains(cap) { return cap }
             if let old = defaults.object(forKey: "sixtyFPS") as? Bool { return old ? 60 : 30 }
-            return 30
+            return tier.recommendedFrameRate
         }
-        set { defaults.set(tier.allowedFrameRates.contains(newValue) ? newValue : 30, forKey: "frameRateCap") }
+        set { defaults.set(tier.allowedFrameRates.contains(newValue) ? newValue : tier.recommendedFrameRate, forKey: "frameRateCap") }
     }
     static func frameRateTitle(_ cap: Int) -> String { cap == 0 ? L10n.text("Unlocked") : "\(cap) FPS" }
     /// Lower ProMotion pace to 40 FPS (120/3) automatically when device gets hot or drops below 47 FPS.

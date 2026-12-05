@@ -1741,8 +1741,11 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
         } else if cap == 40 && top >= 120 {
             displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 40, maximum: 40, preferred: 40)
         } else if cap == 60 {
+            // Keep the display link on an exact 60 Hz cadence. Allowing a 30 Hz
+            // minimum lets ProMotion dynamically choose an intermediate cadence,
+            // which can fight Metal's present interval and produce judder.
             let hz = min(60, top)
-            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: hz, preferred: hz)
+            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: hz, maximum: hz, preferred: hz)
         } else {
             let hz = Float(min(max(cap, 24), Int(top)))
             displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: hz, maximum: hz, preferred: hz)

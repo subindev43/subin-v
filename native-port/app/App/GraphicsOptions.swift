@@ -292,6 +292,13 @@ struct DeviceTier {
         return (Int(os_proc_available_memory()) + footprint) / 1_048_576
     }
 
+    /// Default FPS target tuned by device model, not just RAM. Max-sized Pro Max models and newer A15+ devices have enough thermal/GPU headroom for 60 FPS; compact/older models default to stable 30 FPS.
+    var recommendedFrameRate: Int {
+        if model.hasPrefix("iPhone10") || model.hasPrefix("iPhone11,2") || model.hasPrefix("iPhone12,1") || model.hasPrefix("iPhone13,1") || model.hasPrefix("iPhone14,4") { return 30 }
+        if model.hasPrefix("iPhone11,4") || model.hasPrefix("iPhone11,6") || model.hasPrefix("iPhone13,") || model.hasPrefix("iPhone14,") || model.hasPrefix("iPhone15,") || model.hasPrefix("iPhone16,") { return 60 }
+        return performanceClass == .legacy || performanceClass == .low ? 30 : 60
+    }
+
     /// Recommend from the device's actual RAM; all presets remain selectable.
     var recommended: GraphicsPreset { .balanced }
     /// Lite build locks resolution to 720p for iPhone 7-11-12 stability.
