@@ -9,6 +9,8 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     private var modFiles: [ModFile] = []
     private var dlcCatalog: ModRuntime.Catalog = ModRuntime.Catalog()
     private var looseOverrideCount = 0
+    private var storeMods: [StoreMod] = []
+    private var storeLoading = false
     /// Set by the game screen: spawns through it (with progress and failure messages on the game view).
     var spawnHandler: ((String) -> Void)?
 
@@ -84,14 +86,15 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
 
     // MARK: - Table view data source
 
-    override func numberOfSections(in tableView: UITableView) -> Int { 4 }
+    override func numberOfSections(in tableView: UITableView) -> Int { 5 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return 4 // Nhập mod, Thư mục, Làm mới, Trạng thái nạp Mod (Lite: bỏ ReShade & Map Editor)
-        case 1: return max(1, modFiles.count) // Tệp mod đã cài
-        case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count // Gọi xe (Custom + Add-ons + Mặc định)
-        case 3: return 1 + dlcCatalog.pedModels.count // Đổi Skin Ped (Custom + Add-on peds.meta)
+        case 0: return 5
+        case 1: return max(1, modFiles.count)
+        case 2: return 1 + dlcCatalog.vehicleModels.count + defaultVehicles.count
+        case 3: return 1 + dlcCatalog.pedModels.count
+        case 4: return max(1, storeMods.count)
         default: return 0
         }
     }
@@ -100,8 +103,9 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
         switch section {
         case 0: return L10n.text("Cài đặt & Tệp Mod")
         case 1: return L10n.text("Danh sách Mod đã cài") + " · \(modFiles.count)"
-        case 2: return L10n.text("Gọi phương tiện & Xe Mod (DLC Spawner)")
-        case 3: return L10n.text("Đổi Skin Ped Add-on (peds.meta)") + " · \(dlcCatalog.pedModels.count)"
+        case 2: return L10n.text("Gọi xe & Xe Mod")
+        case 3: return L10n.text("Đổi Skin Ped Add-on") + " · \(dlcCatalog.pedModels.count)"
+        case 4: return "Mod Store · MLO Legacy"
         default: return nil
         }
     }
@@ -241,16 +245,26 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 cell.accessoryType = .disclosureIndicator
             }
 
+        case 4:
+            if storeMods.isEmpty {
+                cell.textLabel?.text = storeLoading ? "Đang tải danh sách Mod Store…" : "Bấm để tải danh sách MLO"
+                cell.detailTextLabel?.text = "GitHub Releases · cần Wi‑Fi hoặc 4G"
+                cell.imageView?.image = UIImage(systemName: "cloud.and.arrow.down")
+                cell.imageView?.tintColor = Theme.accent
+            } else if indexPath.row < storeMods.count {
+                let mod = storeMods[indexPath.row]
+                cell.textLabel?.text = mod.name
+                cell.detailTextLabel?.text = "\(mod.version) · \(mod.type.uppercased()) · Legacy · Bấm để tải"
+                cell.imageView?.image = UIImage(systemName: "building.2.fill")
+                cell.imageView?.tintColor = Theme.ok
+                cell.accessoryType = .disclosureIndicator
+            }
         default: break
         }
-
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-
-        switch indexPath.section {
         case 0:
             if indexPath.row == 0 { pickModFile() }
             else if indexPath.row == 1 { showFolderInfo() }
@@ -299,11 +313,39 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 setPlayerSkin(named: model)
             }
 
+        case 4:
+            guard !storeMods.isEmpty, indexPath.row < storeMods.count else {
+                storeLoading = true
+                tableView.reloadSections(IndexSet(integer: 4), with: .none)
+                ModStore.loadCatalog { [weak self] result in
+                    guard let self else { return }
+                    self.storeLoading = false
+                    switch result {
+                    case .success(let catalog): self.storeMods = catalog.mods
+                    case .failure(let error): self.showAlert("Mod Store", error.localizedDescription)
+                    }
+                    self.tableView.reloadSections(IndexSet(integer: 4), with: .automatic)
+                }
+                return
+            }
+            let mod = storeMods[indexPath.row]
+            let alert = UIAlertController(title: mod.name, message: "\(mod.description)\n\nDung lượng: \(ByteCountFormatter.string(fromByteCount: mod.size, countStyle: .file))", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Tải Mod", style: .default) { [weak self] _ in
+                guard let self else { return }
+                ModStore.install(mod, into: Self.modsDirectory, progress: { _ in }) { result in
+                    switch result {
+                    case .success: self.showAlert("Mod Store", "Đã cài \(mod.name). Hãy khởi động lại game để áp dụng."); self.scanMods()
+                    case .failure(let error): self.showAlert("Mod Store", error.localizedDescription)
+                    }
+                }
+            })
+            alert.addAction(UIAlertAction(title: "Hủy", style: .cancel))
+            present(alert, animated: true)
+
         default: break
         }
     }
 
-    // MARK: - Mod File Actions
 
     private func pickModFile() {
         let types = ModFiles.importExtensions.sorted().map {
