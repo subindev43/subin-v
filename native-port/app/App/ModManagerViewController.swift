@@ -265,56 +265,30 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        switch indexPath.section {
         case 0:
             if indexPath.row == 0 { pickModFile() }
             else if indexPath.row == 1 { showFolderInfo() }
             else if indexPath.row == 2 { scanMods() }
             else if indexPath.row == 3, !dlcCatalog.problems.isEmpty {
                 showAlert(L10n.text("Chi tiết cảnh báo Mod"), dlcCatalog.problems.joined(separator: "\n\n"))
-            } else if indexPath.row == 4 {
-                let vc = ReShadeViewController()
-                vc.onChanged = { [weak self] in self?.tableView.reloadRows(at: [IndexPath(row: 4, section: 0)], with: .none) }
-                if let nav = navigationController {
-                    nav.pushViewController(vc, animated: true)
-                } else {
-                    present(UINavigationController(rootViewController: vc), animated: true)
-                }
-            } else if indexPath.row == 5 {
-                let vc = MapEditorViewController(engineRunning: engineRunning)
-                if let nav = navigationController {
-                    nav.pushViewController(vc, animated: true)
-                } else {
-                    present(UINavigationController(rootViewController: vc), animated: true)
-                }
             }
-
         case 1:
             guard !modFiles.isEmpty, indexPath.row < modFiles.count else { return }
             toggleMod(at: indexPath.row)
-
         case 2:
-            if indexPath.row == 0 {
-                promptCustomVehicleSpawn()
-            } else if indexPath.row <= dlcCatalog.vehicleModels.count {
-                let model = dlcCatalog.vehicleModels[indexPath.row - 1]
-                spawnVehicle(named: model)
-            } else {
+            if indexPath.row == 0 { promptCustomVehicleSpawn() }
+            else if indexPath.row <= dlcCatalog.vehicleModels.count { spawnVehicle(named: dlcCatalog.vehicleModels[indexPath.row - 1]) }
+            else {
                 let index = indexPath.row - 1 - dlcCatalog.vehicleModels.count
-                if index < defaultVehicles.count {
-                    spawnVehicle(named: defaultVehicles[index].model)
-                }
+                if index < defaultVehicles.count { spawnVehicle(named: defaultVehicles[index].model) }
             }
-
         case 3:
-            if indexPath.row == 0 {
-                promptCustomPedSkin()
-            } else if indexPath.row <= dlcCatalog.pedModels.count {
-                let model = dlcCatalog.pedModels[indexPath.row - 1]
-                setPlayerSkin(named: model)
-            }
-
+            if indexPath.row == 0 { promptCustomPedSkin() }
+            else if indexPath.row <= dlcCatalog.pedModels.count { setPlayerSkin(named: dlcCatalog.pedModels[indexPath.row - 1]) }
         case 4:
-            guard !storeMods.isEmpty, indexPath.row < storeMods.count else {
+            if storeMods.isEmpty || indexPath.row >= storeMods.count {
                 storeLoading = true
                 tableView.reloadSections(IndexSet(integer: 4), with: .none)
                 ModStore.loadCatalog { [weak self] result in
@@ -334,14 +308,15 @@ final class ModManagerViewController: UITableViewController, UIDocumentPickerDel
                 guard let self else { return }
                 ModStore.install(mod, into: Self.modsDirectory, progress: { _ in }) { result in
                     switch result {
-                    case .success: self.showAlert("Mod Store", "Đã cài \(mod.name). Hãy khởi động lại game để áp dụng."); self.scanMods()
+                    case .success:
+                        self.showAlert("Mod Store", "Đã cài \(mod.name). Hãy khởi động lại game để áp dụng.")
+                        self.scanMods()
                     case .failure(let error): self.showAlert("Mod Store", error.localizedDescription)
                     }
                 }
             })
             alert.addAction(UIAlertAction(title: "Hủy", style: .cancel))
             present(alert, animated: true)
-
         default: break
         }
     }
