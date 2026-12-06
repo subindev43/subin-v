@@ -93,7 +93,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .cheat: return 2
         case .mode: return 1
-        case .graphics: return settings.tier.allowed.count + 11
+        case .graphics: return settings.tier.allowed.count + 16
         case .controls: return 12
         case .gyro: return (settings.gyroAim == .off ? 1 : 3) + (settings.tiltSteer == .off ? 1 : 2)
         case .files: return fileRows.count
@@ -304,14 +304,58 @@ final class SettingsViewController: UITableViewController {
                     })
                     button.sizeToFit()
                     cell.accessoryView = button
-                } else if row == 9 {
+                } else if row == 10 {
+                    content.text = L10n.text("World detail distance")
+                    content.secondaryText = L10n.text("Giảm khoảng tải LOD để hạn chế road/terrain pop-in và giữ RAM ổn định.")
+                    let button = UIButton(type: .system)
+                    let value = Int(settings.detailDistance * 100)
+                    button.setTitle("\(value)% ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.menu = UIMenu(children: [0.35, 0.5, 0.7, 0.85, 1.0].map { value in
+                        UIAction(title: "\(Int(value * 100))%", state: abs(settings.detailDistance - value) < 0.01 ? .on : .off) { [weak self] _ in
+                            self?.settings.detailDistance = value
+                            self?.tableView.reloadSections([Section.graphics.rawValue], with: .none)
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 11 {
+                    content.text = L10n.text("Anisotropic filtering")
+                    content.secondaryText = L10n.text("Giữ mặt đường và sàn rõ hơn ở góc nghiêng; tự giới hạn theo GPU.")
+                    let button = UIButton(type: .system)
+                    button.setTitle("x\(settings.anisotropicFiltering) ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.menu = UIMenu(children: [0, 1, 2, 4].map { value in
+                        UIAction(title: value == 0 ? "Auto" : "x\(value)", state: settings.anisotropicFiltering == value ? .on : .off) { [weak self] _ in
+                            self?.settings.anisotropicFiltering = value
+                            self?.tableView.reloadSections([Section.graphics.rawValue], with: .none)
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 12 {
+                    content.text = L10n.text("Water & particles")
+                    content.secondaryText = L10n.text("Chất lượng nước và hiệu ứng; máy yếu sẽ tự hạ để giữ FPS.")
+                    let button = UIButton(type: .system)
+                    button.setTitle("\(settings.waterQuality)/\(settings.particleQuality) ▾", for: .normal)
+                    button.showsMenuAsPrimaryAction = true
+                    button.menu = UIMenu(children: [0, 1, 2].map { value in
+                        UIAction(title: "Level \(value)", state: settings.waterQuality == value && settings.particleQuality == value ? .on : .off) { [weak self] _ in
+                            self?.settings.waterQuality = value
+                            self?.settings.particleQuality = value
+                            self?.tableView.reloadSections([Section.graphics.rawValue], with: .none)
+                        }
+                    })
+                    button.sizeToFit()
+                    cell.accessoryView = button
+                } else if row == 14 {
                     content.text = L10n.text("Hiển thị FPS (Show FPS)")
                     content.secondaryText = L10n.text("Bật hoặc tắt bộ đếm FPS góc trên bên trái khi đang chơi")
                     cell.accessoryView = toggle(settings.showFPS, label: L10n.text("Hiển thị FPS")) { [weak self] in
                         self?.settings.showFPS = $0
                         self?.showFPSChanged?()
                     }
-                } else {
+                } else if row == 15 {
                     content.text = L10n.text("Vị trí Minimap ở góc trên")
                     content.secondaryText = L10n.text("Bật: Trên-trái · Tắt: Dưới-trái (khởi động lại game để áp dụng)")
                     cell.accessoryView = toggle(settings.minimapTop, label: L10n.text("Minimap ở góc trên")) { [weak self] in

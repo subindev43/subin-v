@@ -249,6 +249,25 @@ final class GameSettings {
         set { defaults.set(newValue.rawValue, forKey: "populationDensityLevel") }
     }
 
+    /// Advanced GTA graphics controls, clamped by the active device tier at launch.
+    var anisotropicFiltering: Int {
+        get { min(max(defaults.object(forKey: "anisotropicFiltering") as? Int ?? 0, 0), 4) }
+        set { defaults.set(min(max(newValue, 0), 4), forKey: "anisotropicFiltering") }
+    }
+    var waterQuality: Int {
+        get { min(max(defaults.object(forKey: "waterQuality") as? Int ?? 0, 0), 2) }
+        set { defaults.set(min(max(newValue, 0), 2), forKey: "waterQuality") }
+    }
+    var particleQuality: Int {
+        get { min(max(defaults.object(forKey: "particleQuality") as? Int ?? 0, 0), 2) }
+        set { defaults.set(min(max(newValue, 0), 2), forKey: "particleQuality") }
+    }
+    /// World detail distance, deliberately capped to avoid road/LOD starvation on 3–4 GB devices.
+    var detailDistance: Double {
+        get { min(max(defaults.object(forKey: "detailDistance") as? Double ?? 0.5, 0.25), 1.0) }
+        set { defaults.set(min(max(newValue, 0.25), 1.0), forKey: "detailDistance") }
+    }
+
     /// Shadow map resolution & edge sharpness (-1 off, 0 soft/low, 1 crisp high, 2 sharpest, or -2 auto).
     var shadowSharpness: ShadowSharpnessLevel {
         get {

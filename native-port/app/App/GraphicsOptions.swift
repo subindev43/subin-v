@@ -122,12 +122,12 @@ enum GraphicsPreset: Int, CaseIterable {
     func resolvedProfile(for tier: DeviceTier, settings: GameSettings = .shared) -> ResolvedGraphicsProfile {
         let isLegacyTier = tier.performanceClass == .legacy || (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2150)
         let tightFreeTier = !isLegacyTier && (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750)
-        let canHighTex = false
-        let tex = 0
-        let af = 0
-        let refl = 0
-        let particle = 0
-        let fxaa = false
+        let canHighTex = tier.performanceClass == .high && tier.supportsBCTextures
+        let tex = tier.performanceClass == .legacy ? 0 : tier.performanceClass == .low ? 1 : 2
+        let af = min(settings.anisotropicFiltering, tier.performanceClass == .legacy ? 1 : tier.performanceClass == .low ? 2 : 4)
+        let refl = isLegacyTier ? 0 : min(max(settings.waterQuality, 0), tier.performanceClass == .high ? 2 : 1)
+        let particle = min(max(settings.particleQuality, 0), tier.performanceClass == .legacy ? 0 : tier.performanceClass == .low ? 1 : 2)
+        let fxaa = true
 
         let baseGrass = (!isLegacyTier && self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
         let grass = settings.grassQuality == .auto ? baseGrass : settings.grassQuality.rawValue
@@ -167,8 +167,8 @@ enum GraphicsPreset: Int, CaseIterable {
 
         let baseDensityCLI: String
         let baseDensityXML: String
-        let lodCLI: String
-        let lodXML: String
+        var lodCLI: String
+        var lodXML: String
         if isLegacyTier {
             baseDensityCLI = "0"; baseDensityXML = "0.000000"
             lodCLI = "0"; lodXML = "0.000000"
@@ -191,9 +191,13 @@ enum GraphicsPreset: Int, CaseIterable {
             }
         }
 
+        let detail = settings.detailDistance
+        let distanceScale = min(max(detail, 0.25), tierCap(for: tier))
+        lodCLI = String(format: "%.2f", Double(lodCLI)! * distanceScale)
+        lodXML = String(format: "%.6f", Double(lodXML)! * distanceScale)
         let densityCLI = settings.populationDensity == .auto ? baseDensityCLI : settings.populationDensity.cliValue
         let densityXML = settings.populationDensity == .auto ? baseDensityXML : settings.populationDensity.xmlValue
-        let sig = "g\(grass)-d\(densityCLI)-s\(shadow)-\(softShadows)"
+        let sig = "g\(grass)-d\(densityCLI)-s\(shadow)-\(softShadows)-lod\(lodCLI)"
 
         return ResolvedGraphicsProfile(
             isLegacyTier: isLegacyTier,
@@ -216,6 +220,15 @@ enum GraphicsPreset: Int, CaseIterable {
         )
     }
 
+    private func tierCap(for tier: DeviceTier) -> Double {
+        switch tier.performanceClass {
+        case .legacy: return 0.55
+        case .low: return 0.70
+        case .mid: return 0.85
+        case .high: return 1.0
+        }
+    }
+
     /// Engine command-line options. Always override GPU Level-0 auto-detection
     /// (`Default Selected Level 0 for GPU` forces TextureQuality=2 / GrassQuality=1 / ShadowQuality=1)
     /// while keeping shaderQuality pinned to 1 for Metal.
@@ -226,6 +239,8 @@ enum GraphicsPreset: Int, CaseIterable {
             "-textureQuality=\(p.textureQuality)",
             "-shadowQuality=\(p.shadowQuality)",
             "-reflectionQuality=\(p.reflectionQuality)",
+            "-anisotropicFiltering=\(p.anisotropicFiltering)",
+            "-waterQuality=\(p.reflectionQuality)",
             "-particleQuality=\(p.particleQuality)",
             "-grassQuality=\(p.grassQuality)",
             "-cityDensity=\(p.densityCLI)",
