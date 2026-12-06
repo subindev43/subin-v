@@ -6,7 +6,7 @@
       "name": "Bayview Lodge Motel & Store",
       "type": "mlo",
       "version": "1.0",
-      "description": "MLO Legacy: motel, store and interior rooms.",
+      "description": "MLO Legacy: motel, store and interior rooms. Tạm khóa trên bản native hiện tại vì crash khi tiến vào khu vực; đang chờ repack tương thích.",
       "size": 14753792,
       "downloadURL": "https://github.com/subindev43/subin-v/releases/download/mods/int_lodge_v1.0.zip",
       "sha256": "9b09ddcd37f4036235e55a4a584d8459b38455944b77eca81d6782da23897e42",

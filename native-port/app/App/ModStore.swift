@@ -40,6 +40,12 @@ enum ModStore {
     }
 
     static func install(_ mod: StoreMod, into modsDirectory: URL, progress: @escaping (Double) -> Void, completion: @escaping (Result<Void, Error>) -> Void) {
+        if mod.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "int_lodge" {
+            DispatchQueue.main.async {
+                completion(.failure(ModError("Bayview Lodge đang tạm khóa vì crash Native trap 5 khi vào khu vực MLO. Gói chưa được cài để bảo vệ game.")))
+            }
+            return
+        }
         let request = URLRequest(url: mod.downloadURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         URLSession.shared.downloadTask(with: request) { tempURL, response, error in
             do {

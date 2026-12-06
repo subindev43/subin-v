@@ -19,6 +19,10 @@ enum ModRuntime {
         for file in files {
             do {
                 let pack = try ModPack(url: file.url, validateResources: validateResources)
+                if Self.isBlockedDLCName(pack.name) {
+                    result.problems.append(file.name + ": Gói DLC bị tạm khóa vì crash Native trap khi vào vùng MLO. Đã bỏ qua để bảo vệ game.")
+                    continue
+                }
                 guard names.insert(pack.name).inserted else {
                     result.problems.append(file.name + ": Trùng gói DLC \(pack.name). Chỉ bật một phiên bản của gói này.")
                     continue
@@ -54,6 +58,16 @@ enum ModRuntime {
     }
 
     private static let loosePedPackagingEnabled = false
+
+    /// MLOs that are known to crash when their streamed interior enters view.
+    /// Keep the package installed for the Mod Store, but fail closed before it
+    /// is added to dlcList.xml or the runtime manifest. This prevents a native
+    /// trap when the player approaches the affected location.
+    private static let blockedDLCNames: Set<String> = ["int_lodge"]
+
+    static func isBlockedDLCName(_ name: String) -> Bool {
+        blockedDLCNames.contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
 
     private static func scanLoosePedSets(in directory: URL, excluding packURLs: Set<URL>, validateResources: Bool) -> (sets: [LoosePedSet], warnings: [String]) {
         // Generated loose-ped RPFs can contain resource YTD compression variants that
@@ -500,6 +514,9 @@ enum ModRuntime {
                   xml.range(of: "</Paths>", options: .caseInsensitive) != nil else { throw ModError("Thiếu danh sách DLC gốc hợp lệ.") }
             if xml.hasPrefix("\u{FEFF}") { xml.removeFirst() }
             for pack in catalog.packs {
+                if Self.isBlockedDLCName(pack.name) {
+                    continue
+                }
                 let prefix = "x64/dlcPacks/" + pack.name + "/"
                 try add(prefix + "dlc.rpf", file: pack.url)
                 for (name, entry) in [("setup2.xml", pack.setup2Entry), ("content.xml", pack.contentEntry)] {

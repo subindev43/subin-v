@@ -101,7 +101,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: SUBIN V
-        CFBundleShortVersionString: "2.1.4"
+        CFBundleShortVersionString: "1.0.5"
         # Your game-file server may be a plain-http address on your tailnet.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -111,7 +111,7 @@ targets:
         # The app folder (logs) is visible in the Files app.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        CFBundleVersion: "214"
+        CFBundleVersion: "105"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         # Lets the game present above 60 FPS on ProMotion iPhones when the frame rate is unlocked.
