@@ -139,10 +139,11 @@ static void pg_assets_configure_internal(const char *manifest,const char *root,b
     }
     cacheRoot=[[@(root) stringByDeletingLastPathComponent] stringByAppendingPathComponent:[@"AssetCache-" stringByAppendingString:parsed[@"version"]?:@"current"]];
     assetConcurrentFills=![NSProcessInfo.processInfo.arguments containsObject:@"--serialized-asset-fills"];
-    // On a device-local game folder every read is already a fast pread. Do not
-    // run the upcoming/speculative hint worker in parallel: on 4 GB iPhones it
-    // competes with demand streaming and can leave road/LOD assets unloaded.
-    assetQueuedHints=![NSProcessInfo.processInfo.arguments containsObject:@"--reference-asset-hints"] && !localDataRoot;
+    // Demand reads must own the queue on every iPhone tier. Upcoming/speculative
+    // hints can fill the ring with future map assets while the player is already
+    // requesting road/LOD data, which causes visible map holes and repeated
+    // CancelRequest bursts. Keep hints opt-in for profiling only.
+    assetQueuedHints=[NSProcessInfo.processInfo.arguments containsObject:@"--enable-asset-hints"] && !localDataRoot;
     assetBalancedQOS=![NSProcessInfo.processInfo.arguments containsObject:@"--unbalanced-asset-qos"];
 #if TARGET_OS_SIMULATOR
     assetStreamSimulation=[NSProcessInfo.processInfo.arguments containsObject:@"--stream-assets"];
@@ -169,7 +170,7 @@ static void pg_assets_configure_internal(const char *manifest,const char *root,b
       if(assetTimingFD>=0){const char *header="start_ms,end_ms,id,offset,length,result,source,prefetch,network_ms,lock_ms,network_bytes\n";write(assetTimingFD,header,strlen(header));}
     }
     NSURLSessionConfiguration *config=[NSURLSessionConfiguration ephemeralSessionConfiguration];
-    config.HTTPMaximumConnectionsPerHost=assetQueuedHints?16:8;config.timeoutIntervalForRequest=25;config.timeoutIntervalForResource=60;
+    config.HTTPMaximumConnectionsPerHost=8;config.timeoutIntervalForRequest=25;config.timeoutIntervalForResource=60;
     assetSession=[NSURLSession sessionWithConfiguration:config];
     atomic_store(&nextReport,25*1024*1024);
     prefetchQueue=dispatch_queue_create("playgta5.assets.prefetch",assetBalancedQOS?dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_CONCURRENT,QOS_CLASS_USER_INITIATED,0):DISPATCH_QUEUE_CONCURRENT);
