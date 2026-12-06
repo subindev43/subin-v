@@ -103,8 +103,8 @@ enum GraphicsPreset: Int, CaseIterable {
     static func clamped(_ preset: GraphicsPreset, for tier: DeviceTier) -> GraphicsPreset {
         switch tier.performanceClass {
         case .legacy: return .battery
-        case .low: return GraphicsPreset(rawValue: min(preset.rawValue, GraphicsPreset.performance.rawValue)) ?? .performance
-        case .mid: return GraphicsPreset(rawValue: min(preset.rawValue, GraphicsPreset.balanced.rawValue)) ?? .balanced
+        case .low: return GraphicsPreset(rawValue: Swift.min(preset.rawValue, GraphicsPreset.performance.rawValue)) ?? .performance
+        case .mid: return GraphicsPreset(rawValue: Swift.min(preset.rawValue, GraphicsPreset.balanced.rawValue)) ?? .balanced
         case .high: return preset
         }
     }
@@ -124,9 +124,9 @@ enum GraphicsPreset: Int, CaseIterable {
         let tightFreeTier = !isLegacyTier && (tier.processAllowanceMB > 0 && tier.processAllowanceMB <= 2750)
         let canHighTex = tier.performanceClass == .high && tier.supportsBCTextures
         let tex = tier.performanceClass == .legacy ? 0 : tier.performanceClass == .low ? 1 : 2
-        let af = min(settings.anisotropicFiltering, tier.performanceClass == .legacy ? 1 : tier.performanceClass == .low ? 2 : 4)
-        let refl = isLegacyTier ? 0 : min(max(settings.waterQuality, 0), tier.performanceClass == .high ? 2 : 1)
-        let particle = min(max(settings.particleQuality, 0), tier.performanceClass == .legacy ? 0 : tier.performanceClass == .low ? 1 : 2)
+        let af = Swift.min(settings.anisotropicFiltering, tier.performanceClass == .legacy ? 1 : tier.performanceClass == .low ? 2 : 4)
+        let refl = isLegacyTier ? 0 : Swift.min(Swift.max(settings.waterQuality, 0), tier.performanceClass == .high ? 2 : 1)
+        let particle = Swift.min(Swift.max(settings.particleQuality, 0), tier.performanceClass == .legacy ? 0 : tier.performanceClass == .low ? 1 : 2)
         let fxaa = true
 
         let baseGrass = (!isLegacyTier && self == .max && tier.processAllowanceMB >= 4800) ? 1 : 0
@@ -192,7 +192,7 @@ enum GraphicsPreset: Int, CaseIterable {
         }
 
         let detail = settings.detailDistance
-        let distanceScale = min(max(detail, 0.25), tierCap(for: tier))
+        let distanceScale = Swift.min(Swift.max(detail, 0.25), tierCap(for: tier))
         lodCLI = String(format: "%.2f", Double(lodCLI)! * distanceScale)
         lodXML = String(format: "%.6f", Double(lodXML)! * distanceScale)
         let densityCLI = settings.populationDensity == .auto ? baseDensityCLI : settings.populationDensity.cliValue
@@ -351,7 +351,7 @@ enum GraphicsConfiguration {
     /// The screen's height in pixels (the "Native" resolution).
     static var nativeHeight: Int {
         let screen = UIScreen.main
-        let raw = Int(min(screen.nativeBounds.width, screen.nativeBounds.height))
+        let raw = Int(Swift.min(screen.nativeBounds.width, screen.nativeBounds.height))
         return raw > 0 ? raw : 720
     }
     /// Resolutions offered in Settings, besides "Auto" (the detail preset's own).
@@ -366,21 +366,21 @@ enum GraphicsConfiguration {
     /// Width/height to render at: the chosen height (or the preset's), shaped like the screen so the
     /// picture is not stretched.
     static func size(for preset: GraphicsPreset, renderHeight: Int, screen: CGSize, matchScreenShape: Bool) -> (Int, Int) {
-        let aspect = matchScreenShape && screen.height > 0 ? max(screen.width, screen.height) / min(screen.width, screen.height) : 16.0 / 9.0
+        let aspect = matchScreenShape && screen.height > 0 ? Swift.max(screen.width, screen.height) / Swift.min(screen.width, screen.height) : 16.0 / 9.0
         var height = Double(renderHeight > 0 ? renderHeight : preset.height)
-        height = min(max(height, 360), 2160.0)
-        let width = min(height * aspect, 3840.0)
+        height = Swift.min(Swift.max(height, 360), 2160.0)
+        let width = Swift.min(height * aspect, 3840.0)
         func even(_ value: Double) -> Int { Int(value.rounded()) & ~1 }
-        return (max(even(width), 320), max(even(height), 240))
+        return (Swift.max(even(width), 320), Swift.max(even(height), 240))
     }
 
     /// Updates output upscaler mode and target drawable pixel size cleanly without touching game backbuffer.
     static func applyUpscaler(_ settings: GameSettings, screen: CGSize) {
         let native = UIScreen.main.nativeBounds
-        let screenPxW = Int(max(native.width, native.height))
-        let screenPxH = Int(min(native.width, native.height))
-        let fallbackW = max(320, Int(max(screen.width, screen.height) * UIScreen.main.scale))
-        let fallbackH = max(240, Int(min(screen.width, screen.height) * UIScreen.main.scale))
+        let screenPxW = Int(Swift.max(native.width, native.height))
+        let screenPxH = Int(Swift.min(native.width, native.height))
+        let fallbackW = Swift.max(320, Int(Swift.max(screen.width, screen.height) * UIScreen.main.scale))
+        let fallbackH = Swift.max(240, Int(Swift.min(screen.width, screen.height) * UIScreen.main.scale))
         let rawW = screenPxW > 0 ? screenPxW : fallbackW
         let rawH = screenPxH > 0 ? screenPxH : fallbackH
         let outCap: Int
@@ -390,7 +390,7 @@ enum GraphicsConfiguration {
         case .mid: outCap = 1200
         case .high: outCap = 1600
         }
-        let outH = min(rawH, outCap) & ~1
+        let outH = Swift.min(rawH, outCap) & ~1
         let outW: Int
         if settings.matchScreenShape {
             let aspect = rawH > 0 ? Double(rawW) / Double(rawH) : 16.0 / 9.0
@@ -407,7 +407,7 @@ enum GraphicsConfiguration {
         let preset = settings.graphicsPreset
         let requestedHeight = settings.renderHeight > 0 ? settings.renderHeight : preset.height
         let scaledHeight = Int((Double(requestedHeight) * settings.resolutionScale).rounded())
-        let safeHeight = min(scaledHeight, settings.tier.maximumRenderHeight)
+        let safeHeight = Swift.min(scaledHeight, settings.tier.maximumRenderHeight)
         let (width, height) = size(for: preset, renderHeight: safeHeight, screen: screen, matchScreenShape: settings.matchScreenShape)
         let options = preset.engineOptions(for: settings.tier, settings: settings)
         var pointers = options.map { strdup($0) }
