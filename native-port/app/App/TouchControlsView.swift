@@ -23,8 +23,16 @@ enum ControlContext: Equatable {
 }
 
 enum ControlStyle {
-    /// Cyberpunk Neon cyan accent matching the UI overlay.
+    /// SUBIN V glass overlay: neutral white controls, rose accent only for active state.
     static let accent = Theme.accent
+    static let controlFill = UIColor(white: 0.08, alpha: 0.46)
+    static let controlFillPressed = UIColor.white.withAlphaComponent(0.88)
+    static let controlStroke = UIColor.white.withAlphaComponent(0.42)
+    static let controlStrokePressed = UIColor.white.withAlphaComponent(0.94)
+    static let controlIcon = UIColor.white.withAlphaComponent(0.94)
+    static let controlIconPressed = UIColor.black.withAlphaComponent(0.88)
+    static let controlPrimaryNames: Set<String> = ["fire", "gas", "brake", "jump", "accept"]
+    static let controlUtilityNames: Set<String> = ["camera", "phone", "pause", "settings", "radio", "lights", "speaker", "mic", "cheat"]
     /// SF Symbols for controls that have no generated icon.
     static let fallbackSymbol: [String: String] = [
         "radio": "radio", "look_back": "arrow.uturn.backward", "up": "chevron.up", "down": "chevron.down",
@@ -77,8 +85,8 @@ final class ControlButton: UIView {
         accessibilityLabel = label
         accessibilityTraits = .button
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 6
+        layer.shadowOpacity = 0.18
+        layer.shadowRadius = 4
         layer.shadowOffset = .zero
         for shape in [halo, ring, progress] { shape.fillColor = nil; layer.addSublayer(shape) }
         halo.strokeColor = UIColor.white.withAlphaComponent(0.35).cgColor
@@ -107,11 +115,13 @@ final class ControlButton: UIView {
     }
 
     private var cornerRadius: CGFloat { isPedal ? 18 : bounds.width / 2 }
+    private var isPrimary: Bool { ControlStyle.controlPrimaryNames.contains(name) }
+    private var isUtility: Bool { ControlStyle.controlUtilityNames.contains(name) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = cornerRadius
-        let side = min(bounds.width, bounds.height) * 0.56
+        let side = min(bounds.width, bounds.height) * (isUtility ? 0.50 : 0.56)
         icon.bounds.size = CGSize(width: side, height: side)
         icon.center = CGPoint(x: bounds.midX, y: bounds.midY)
         let path = UIBezierPath(roundedRect: bounds, cornerRadius: cornerRadius).cgPath
@@ -122,11 +132,13 @@ final class ControlButton: UIView {
     }
 
     private func updateAppearance() {
-        let base = UIColor.black.withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 0.7 : 0.3)
-        backgroundColor = pressed ? UIColor.white.withAlphaComponent(0.85) : base
-        layer.borderWidth = 1
-        layer.borderColor = UIColor.white.withAlphaComponent(pressed ? 0.9 : 0.28).cgColor
-        icon.tintColor = pressed ? UIColor.black.withAlphaComponent(0.9) : UIColor.white.withAlphaComponent(0.92)
+        let baseAlpha: CGFloat = isUtility ? 0.30 : isPrimary ? 0.52 : 0.42
+        let base = ControlStyle.controlFill.withAlphaComponent(UIAccessibility.isReduceTransparencyEnabled ? 0.72 : baseAlpha)
+        backgroundColor = pressed ? ControlStyle.controlFillPressed : active ? ControlStyle.controlFill.withAlphaComponent(min(0.7, baseAlpha + 0.08)) : base
+        layer.borderWidth = isPrimary ? 1.35 : 1
+        layer.borderColor = pressed ? ControlStyle.controlStrokePressed.cgColor : (active ? ControlStyle.accent.withAlphaComponent(0.82).cgColor : ControlStyle.controlStroke.cgColor)
+        icon.tintColor = pressed ? ControlStyle.controlIconPressed : ControlStyle.controlIcon
+        ring.lineWidth = isPrimary ? 3 : 2.5
         ring.opacity = active && !pressed ? 1 : 0
         accessibilityValue = pressed ? "Held" : active ? L10n.text("On") : nil
     }
