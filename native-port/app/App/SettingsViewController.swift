@@ -239,12 +239,14 @@ final class SettingsViewController: UITableViewController {
                     }
                 } else if row == 5 {
                     content.text = L10n.text("Upscaler (Làm nét / MetalFX)")
-                    content.secondaryText = settings.upscaler.detail
+                    content.secondaryText = settings.upscaler.detail + (settings.tier.performanceClass == .legacy ? L10n.text(" · MetalFX không khả dụng trên máy yếu") : "")
                     let button = UIButton(type: .system)
                     button.setTitle(settings.upscaler.title + " ▾", for: .normal)
                     button.showsMenuAsPrimaryAction = true
                     button.accessibilityLabel = L10n.text("Upscaler")
-                    button.menu = UIMenu(children: UpscalerMode.allCases.filter { $0 != .metalFX }.map { mode in
+                    button.menu = UIMenu(children: UpscalerMode.allCases.filter { mode in
+                            mode != .metalFX || settings.tier.performanceClass == .high
+                        }.map { mode in
                         UIAction(title: mode.title, state: mode == settings.upscaler ? .on : .off) { [weak self] _ in
                             guard let self else { return }
                             self.settings.upscaler = mode

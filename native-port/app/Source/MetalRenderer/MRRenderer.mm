@@ -62,6 +62,7 @@ enum Op : uint32_t {
 };
 static const uint32_t BIND_VB = 1, BIND_IB = 2, BIND_CB = 4, BIND_SRV = 8, BIND_RT = 0x20, BIND_DS = 0x40, BIND_UAV = 0x80;
 static const int FRAME_SLOTS = 3;
+static const NSUInteger PG_MAX_DRAWABLES = 2;
 static const uint32_t OCCLUSION_SLOTS = 16384;
 
 static inline uint64_t fnv(uint64_t h, uint64_t v) { h ^= v; h *= 1099511628211ull; return h; }
@@ -2688,7 +2689,7 @@ static bool setup() {
 	R->layer.device = R->device;
 	R->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
 	R->layer.framebufferOnly = YES;
-	R->layer.maximumDrawableCount = 3;
+	R->layer.maximumDrawableCount = PG_MAX_DRAWABLES;
 	R->queue = [R->device newCommandQueueWithMaxCommandBufferCount:64];
 	R->completion = dispatch_semaphore_create(0);
 	R->float32Filtering = R->device.supports32BitFloatFiltering;

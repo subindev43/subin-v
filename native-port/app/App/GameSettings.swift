@@ -143,7 +143,14 @@ final class GameSettings {
         set { defaults.set(tier.allowed.contains(newValue) ? newValue.rawValue : tier.recommended.rawValue, forKey: "graphicsPreset") }
     }
     var resolutionScale: Double {
-        get { defaults.object(forKey: "resolutionScale") as? Double ?? 1.0 }
+        get {
+            if let saved = defaults.object(forKey: "resolutionScale") as? Double { return min(max(saved, 0.5), 1.0) }
+            switch tier.performanceClass {
+            case .legacy: return 0.85
+            case .low: return 0.9
+            case .mid, .high: return 1.0
+            }
+        }
         set { defaults.set(min(max(newValue, 0.5), 1.0), forKey: "resolutionScale") }
     }
     /// Render at the screen's shape instead of a stretched 16:9 picture.
@@ -203,10 +210,19 @@ final class GameSettings {
     var upscaler: UpscalerMode {
         get {
             if let raw = defaults.object(forKey: "upscalerMode") as? Int,
-               let mode = UpscalerMode(rawValue: raw), mode != .metalFX { return mode }
+               let mode = UpscalerMode(rawValue: raw) {
+                return mode == .metalFX && tier.performanceClass == .legacy ? .sharpen : mode
+            }
             return .sharpen
         }
-        set { defaults.set((newValue == .metalFX ? UpscalerMode.sharpen : newValue).rawValue, forKey: "upscalerMode") }
+        set {
+            defaults.set(
+                newValue == .metalFX && tier.performanceClass == .legacy
+                    ? UpscalerMode.sharpen.rawValue
+                    : newValue.rawValue,
+                forKey: "upscalerMode"
+            )
+        }
     }
 
     /// Grass rendering density (0..3, or -1 auto from preset). Level 0 strips extra 3D grass for weak/4 GB devices.

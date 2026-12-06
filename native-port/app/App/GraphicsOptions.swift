@@ -260,11 +260,21 @@ struct DeviceTier {
     }
 
     var maximumRenderHeight: Int {
-        return 720
+        switch performanceClass {
+        case .legacy: return 432
+        case .low: return 540
+        case .mid: return 720
+        case .high: return 900
+        }
     }
 
+    /// Keep 60 FPS off the menu on devices where sustained headroom is not realistic.
     var allowedFrameRates: [Int] {
-        return [30, 60]
+        switch performanceClass {
+        case .legacy: return [30]
+        case .low: return [30, 60]
+        case .mid, .high: return [30, 60]
+        }
     }
 
     static func probe() -> DeviceTier {
@@ -299,10 +309,24 @@ struct DeviceTier {
         return performanceClass == .legacy || performanceClass == .low ? 30 : 60
     }
 
-    /// Recommend from the device's actual RAM; all presets remain selectable.
-    var recommended: GraphicsPreset { .balanced }
-    /// Lite build locks resolution to 720p for iPhone 7-11-12 stability.
-    var allowed: [GraphicsPreset] { [.balanced] }
+    /// Recommend from the device's actual RAM and GPU envelope.
+    var recommended: GraphicsPreset {
+        switch performanceClass {
+        case .legacy: return .battery
+        case .low: return .performance
+        case .mid: return .balanced
+        case .high: return .quality
+        }
+    }
+    /// Presets exposed to the user, bounded by the device's safe render envelope.
+    var allowed: [GraphicsPreset] {
+        switch performanceClass {
+        case .legacy: return [.battery, .performance]
+        case .low: return [.performance, .balanced]
+        case .mid: return [.performance, .balanced, .quality]
+        case .high: return [.balanced, .quality, .ultra]
+        }
+    }
     /// Presets shown with a warning because they may run out of memory or heat up.
     func risky(_ preset: GraphicsPreset) -> Bool { preset.rawValue > recommended.rawValue }
     var summary: String { "\(model) · \(String(format: "%.1f", Double(physicalMemoryMB) / 1024)) GB RAM\(supportsBCTextures ? " · BC textures" : "")" }
@@ -317,7 +341,12 @@ enum GraphicsConfiguration {
     }
     /// Resolutions offered in Settings, besides "Auto" (the detail preset's own).
     static var resolutionChoices: [Int] {
-        return [720]
+        switch GameSettings.shared.tier.performanceClass {
+        case .legacy: return [432]
+        case .low: return [432, 540]
+        case .mid: return [540, 720]
+        case .high: return [720, 900]
+        }
     }
     /// Width/height to render at: the chosen height (or the preset's), shaped like the screen so the
     /// picture is not stretched.
@@ -339,10 +368,18 @@ enum GraphicsConfiguration {
         let fallbackH = max(240, Int(min(screen.width, screen.height) * UIScreen.main.scale))
         let rawW = screenPxW > 0 ? screenPxW : fallbackW
         let rawH = screenPxH > 0 ? screenPxH : fallbackH
-        let outH = rawH & ~1
+        let outCap: Int
+        switch settings.tier.performanceClass {
+        case .legacy: outCap = 720
+        case .low: outCap = 900
+        case .mid: outCap = 1200
+        case .high: outCap = 1600
+        }
+        let outH = min(rawH, outCap) & ~1
         let outW: Int
         if settings.matchScreenShape {
-            outW = rawW & ~1
+            let aspect = rawH > 0 ? Double(rawW) / Double(rawH) : 16.0 / 9.0
+            outW = (Int((Double(outH) * aspect).rounded()) & ~1)
         } else {
             outW = (Int((Double(outH) * 16.0 / 9.0).rounded()) & ~1)
         }
@@ -354,7 +391,8 @@ enum GraphicsConfiguration {
         PGSetEngineMemoryMB(Int32(settings.engineMemoryMB))
         let preset = settings.graphicsPreset
         let requestedHeight = settings.renderHeight > 0 ? settings.renderHeight : preset.height
-        let safeHeight = min(requestedHeight, settings.tier.maximumRenderHeight)
+        let scaledHeight = Int((Double(requestedHeight) * settings.resolutionScale).rounded())
+        let safeHeight = min(scaledHeight, settings.tier.maximumRenderHeight)
         let (width, height) = size(for: preset, renderHeight: safeHeight, screen: screen, matchScreenShape: settings.matchScreenShape)
         let options = preset.engineOptions(for: settings.tier, settings: settings)
         var pointers = options.map { strdup($0) }

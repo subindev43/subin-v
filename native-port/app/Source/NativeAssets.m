@@ -139,7 +139,10 @@ static void pg_assets_configure_internal(const char *manifest,const char *root,b
     }
     cacheRoot=[[@(root) stringByDeletingLastPathComponent] stringByAppendingPathComponent:[@"AssetCache-" stringByAppendingString:parsed[@"version"]?:@"current"]];
     assetConcurrentFills=![NSProcessInfo.processInfo.arguments containsObject:@"--serialized-asset-fills"];
-    assetQueuedHints=![NSProcessInfo.processInfo.arguments containsObject:@"--reference-asset-hints"];
+    // On a device-local game folder every read is already a fast pread. Do not
+    // run the upcoming/speculative hint worker in parallel: on 4 GB iPhones it
+    // competes with demand streaming and can leave road/LOD assets unloaded.
+    assetQueuedHints=![NSProcessInfo.processInfo.arguments containsObject:@"--reference-asset-hints"] && !localDataRoot;
     assetBalancedQOS=![NSProcessInfo.processInfo.arguments containsObject:@"--unbalanced-asset-qos"];
 #if TARGET_OS_SIMULATOR
     assetStreamSimulation=[NSProcessInfo.processInfo.arguments containsObject:@"--stream-assets"];
