@@ -1529,7 +1529,26 @@ final class NativePortViewController: UIViewController, MTKViewDelegate {
     }
 
     @objc private func handleThreeFingerTap(_ gesture: UITapGestureRecognizer) {
-        showCheatMenu()
+        showSubinMenu()
+    }
+
+    /// MENU SUBIN V: pink/purple overlay reusing the lite engine bridges.
+    func showSubinMenu() {
+        guard !MugoatOnlineEnabled() else {
+            showCheatToast(L10n.text("Tiện ích cheat bị vô hiệu hóa trong Online.")); return
+        }
+        touchControls.reset()
+        SubinMenuViewController.present(
+            from: self,
+            engineRunning: engineStarted,
+            spawnHandler: { [weak self] model in self?.spawnVehicle(model) },
+            teleportHandler: { [weak self] in
+                let ok = PGTeleportToWaypoint()
+                self?.showCheatToast(ok ? L10n.text("Đang di chuyển tới Waypoint…") : L10n.text("Chưa có Waypoint trên bản đồ"))
+            },
+            cheatHandler: { [weak self] code, mode in self?.applyCheat(code, mode: mode) },
+            cheatsAllowed: GameSettings.shared.gameMode != .sandbox
+        )
     }
 
     func showCheatMenu() {

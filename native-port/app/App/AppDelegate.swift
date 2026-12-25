@@ -8,6 +8,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window.rootViewController = NativePortViewController()
         window.makeKeyAndVisible()
         self.window = window
+        // Subin V splash: pink/purple S logo + loading bar over the launcher.
+        AppDelegate.presentSubinSplash(in: window)
         return true
     }
 }
